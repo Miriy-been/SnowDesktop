@@ -201,6 +201,9 @@ void TestGeneralPageSourceContract(const std::filesystem::path& root)
         root / "src/winui/hotkey_recorder.h");
     const std::string recorderRules = ReadText(
         root / "src/winui/hotkey_recorder_rules.h");
+    // 设置页展示的默认值必须与实际生效的模型初值一致。
+    const std::string desktopSettings = ReadText(
+        root / "src/desktop_display_settings.h");
 
     Check(!shell.empty() && !shellHeader.empty() && !presenter.empty() &&
             !presenterHeader.empty() && !personalization.empty() &&
@@ -884,7 +887,10 @@ void TestGeneralPageSourceContract(const std::filesystem::path& root)
                 std::string::npos,
         "continuous previews remain frame-coalesced and color flyouts light-dismiss by committing while explicit Cancel rolls back");
 
+    // 桌面项字号默认值改为常量引用；列表字号仍使用字面量 16.0。
     const auto firstFontReset = desktop.find("}, 16.0);");
+    const auto itemFontDefault = desktop.find(
+        "}, kDefaultItemTitleFontSizeCu);");
     const auto numericResetPublish = desktop.find("changed(defaultValue,");
     const auto numericResetCommit = desktop.find(
         "SettingsUpdateMode::PreviewAndCommit", numericResetPublish);
@@ -985,9 +991,21 @@ void TestGeneralPageSourceContract(const std::filesystem::path& root)
               "}, kDefaultItemIconSizeScale * 100.0);") !=
                 std::string::npos &&
             firstFontReset != std::string::npos &&
-            desktop.find("}, 16.0);", firstFontReset + 1) !=
+            itemFontDefault != std::string::npos &&
+            itemFontDefault < firstFontReset &&
+            // 字号/字重默认值改为集中定义的常量：桌面项字号默认值引用
+            // kDefaultItemTitleFontSizeCu，字重默认值必须与
+            // DesktopDisplaySettings 的成员初值一致，避免设置页展示的
+            // 默认值与实际生效值分叉。
+            desktop.find(
+              "}, kDefaultItemTitleFontSizeCu);") !=
                 std::string::npos &&
-            desktop.find("}, 600.0);") != std::string::npos &&
+            desktopSettings.find(
+              "int itemFontWeight = 450;") !=
+                std::string::npos &&
+            desktop.find(
+              "settings.itemFontWeight = static_cast<int>(std::lround(value));") !=
+                std::string::npos &&
             numericResetPublish != std::string::npos &&
             numericResetCommit != std::string::npos &&
             numericResetEnd != std::string::npos &&
