@@ -6,6 +6,8 @@
 - `build_debug.bat`：默认无进程副作用的 Debug 编译；
 - `test.bat`：按完整、快速、核心、标签或名称构建并运行 CTest 测试；
 - `test_manager.ps1`：从 CTest 清单动态选择测试及其构建目标，避免在脚本中重复维护目标列表；
+- `profile.bat`：默认关闭的性能采集入口，见 `docs/performance_debugging.md`；
+- `drag_smoothness.bat`：拖拽平滑度测试，采集 trace 时间线并判定同步反馈预算；
 - `widget-dev.bat`：同步并监听本地 Lua 组件，保存后热重载，无需重复编译；
 - `steam-dev.bat`：以正式 App ID 创建临时本地 Steam 上下文，运行主程序、创作者管理器或 Bridge，退出后安全清理；
 - `steam_local_deploy.ps1`：默认只读预检，将构建载荷显式部署为 Steam 安装根内隔离的 `steam-local-dev` runtime；
@@ -44,6 +46,10 @@ scripts\release.bat package-steam
 scripts\release.bat steam-preview
 scripts\release.bat steam-upload-dev -Yes -ConfirmVersion 1.0.5.0 -ConfirmPrivateBranch internal-dev
 scripts\release.bat steam-upload-public -Yes -ConfirmVersion 1.0.5.0 -ConfirmPublicBranch public
+scripts\drag_smoothness.bat check
+scripts\drag_smoothness.bat run -Seconds 12
+scripts\drag_smoothness.bat analyze -ReportPath <capture.json>
+scripts\drag_smoothness.bat compare -BaselinePath <旧> -ReportPath <新>
 ```
 
 构建入口默认不会关闭 SnowDesktop 或重启 Explorer。任务栏与 Wallpaper Engine Hook 均从
@@ -101,3 +107,15 @@ CLI 的兼容目录；每份 Skill 自带 `bin\snowwidget.exe`，并提供 `capa
 `capture -Seconds 60` 采集并生成 JSON/CSV，`start` / `stop -Session ...`
 支持异步自动化控制，`report` / `compare` 支持离线分析。
 参见 [性能调试说明](../docs/performance_debugging.md)。
+
+## 拖拽平滑度测试
+
+`drag_smoothness.bat` 复用 `profile.bat` 的 trace 采集，只统计真实拖拽期间
+`drag/present`、`drag/preview.render`、`composition.shared/commit` 与
+`desktop/paint` 的耗时，并按采样间隔找出断档。脚本不会操作桌面，`run` 开始后
+必须由你实际拖动图标或组件。
+
+判定阈值默认是：每帧同步提交 p95 < 8 ms、max < 25 ms，采样间隔超过
+max(50 ms, 3×中位数) 的比例 < 1%，DComp Commit p95 < 5 ms；退出码 0 通过、
+2 告警、1 失败。这些是同步指针反馈预算，不代表 GPU/DWM 呈现时间，也不替代
+实机视觉验收。详见 [性能调试说明](../docs/performance_debugging.md)。

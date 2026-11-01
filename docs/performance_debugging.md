@@ -199,6 +199,55 @@ Lua 结果保持、嵌套归属、跨线程隔离、失效来源、事件上限�
 资源下降须同时检查交互、动画、提醒及更新行为。实际桌面视觉、框选、拖放、Dock
 悬停等依照仓库规则由用户实机验证，不使用桌面自动化捕捉宿主窗口。
 
+## 拖拽平滑度测试
+
+`scripts/drag_smoothness.bat` 在同一采集后端上做面向拖拽的判定，不新增控制协议、
+不改变默认关闭的埋点或报告 schema。它读取 trace 时间线，只统计真实拖拽期间的
+以下作用域和计数：
+
+| 指标 | 来源 | 说明 |
+|---|---|---|
+| `dragFrameCount` / `samplingHz` | `drag/item_frame`、`drag/widget_frame` 计数事件 | 每个指针采样一次；采样频率即拖拽反馈的更新频率 |
+| `intervalMedianMs` / `intervalP95Ms` / `intervalMaxMs` | 相邻拖拽帧的 `atMs` 差 | 指针反馈连续性，不受绘制耗时口径影响 |
+| `longGapCount` / `longGapRatioPercent` | 间隔超过 max(50 ms, 3×中位数) 的帧 | 高速移动时的反馈断档 |
+| `presentMedianMs` / `presentP95Ms` / `presentMaxMs` | `drag/present` 的 self 墙钟 | 一次指针采样内的同步呈现耗时 |
+| `previewRenderP95Ms` | `drag/preview.render` 的 self 墙钟 | 虚影表面重绘（仅 surface 重建/场景变化时发生） |
+| `commitP95Ms` | `composition.shared/commit` 的 self 墙钟 | DComp Commit 同步耗时 |
+| `desktopPaintCount` / `desktopDirtyPixels` | `desktop/paint` 计数、`desktop/dirty_pixels` | 拖拽期间整帧重绘的频率与脏区面积 |
+
+`drag/present` 只在 `dragSession_.IsActive()` 或组件移动/缩放手势下打开，
+普通悬停移动不会进入样本；`drag/preview.render` 位于虚影表面 BeginDraw
+与 EndDraw 之间。二者都是既有拖拽热路径上的空 hook 检查，未开启采集时不读取时钟。
+
+### 命令
+
+```bat
+scripts\drag_smoothness.bat check
+scripts\drag_smoothness.bat run -Seconds 12
+scripts\drag_smoothness.bat analyze -ReportPath <capture.json>
+scripts\drag_smoothness.bat compare -BaselinePath <旧> -ReportPath <新>
+```
+
+`run` 只连接已有宿主，先打印提示再由用户在采集窗口内实际按住图标或组件快速甩动；
+脚本本身不会移动鼠标或操作桌面。采集目录默认是
+`.codex-probes\drag-smoothness\<时间>-<pid>\`，同目录输出 `drag-smoothness.json`。
+`analyze` 省略 `-ReportPath` 时取 `artifacts` 下最新的 `capture.json`。
+`-Json` 输出机器可读结果；`-TargetProcessId`、`-OutputDirectory` 以及
+`-MaxPresentP95Ms`、`-MaxPresentMs`、`-MaxGapRatioPercent`、`-MaxCommitP95Ms`
+可覆盖默认阈值。
+
+### 阈值与口径
+
+默认判定：每帧同步提交 p95 < 8 ms 且 max < 25 ms、长间隔比例 < 1%、
+DComp Commit p95 < 5 ms；样本不足 60 帧或 2 秒直接失败。退出码 0 通过、
+2 告警、1 失败或参数错误。
+
+60 Hz 下一帧是 16.7 ms，把这些阈值留在半帧以内，才能保证密集
+`WM_MOUSEMOVE` 下反馈不落后于指针（f29a882 的回归正是晚一帧）。
+这些数字是插桩后的同步指针反馈预算，不含 GPU 排队、DWM 呈现和显示器扫描；
+它们能证明热路径没有退化、采样没有断档，但不能替代实机视觉验收。
+分析自动挑选拖拽帧最多的线程，避免把组件工作线程的采样混入。
+
 实际验证记录：[探针模式](performance_probe_modes.md)、
 [事件刷新合并](performance_event_invalidation.md)、
 [音频与动画合帧](performance_audio_cadence.md)、
