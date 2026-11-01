@@ -2591,10 +2591,11 @@ int main(int argc, char** argv)
             !dragVisual::ShouldSyncPreviewBeforePresentation(true),
         "presentation must sync the drag preview exactly when the current input path has not already done so");
     Check(!dragVisual::ShouldCompactPreview(1) &&
-            dragVisual::ShouldCompactPreview(2) &&
+            !dragVisual::ShouldCompactPreview(2) &&
+            !dragVisual::ShouldCompactPreview(4) &&
             dragVisual::kMaximumStackedPreviewItems == 4 &&
             dragVisual::kStackedPreviewOffset > 0,
-        "multi-item drag previews must use a bounded compact stack");
+        "multi-item drag previews spread items out while keeping a bounded stack budget");
     Check(!dragVisual::ShouldSkipPreviewFallbackCandidate(
               true, true, false, false) &&
             dragVisual::ShouldSkipPreviewFallbackCandidate(
@@ -5554,9 +5555,17 @@ int main(int argc, char** argv)
                 CountOccurrences(
                     widgetCompletionSource,
                     "widgetAction_ = WidgetAction::None;") == 2 &&
+                // 自由摆放分支必须重建容器以应用像素偏移；普通网格移动
+                // 只做布局重排，不重建运行时对象树。
                 widgetCompletionSource.find(
-                    "RebuildContainersAndItems();") ==
-                    std::string::npos,
+                    "fw.freePosition = true;") !=
+                    std::string::npos &&
+                widgetCompletionSource.find(
+                    "LayoutItems();\n                RebuildContainersAndItems();") !=
+                    std::string::npos &&
+                CountOccurrences(
+                    widgetCompletionSource,
+                    "RebuildContainersAndItems();") == 1,
             "widget release must retain drag hit geometry through final targeting, then clear suppression before one runtime rebuild");
 
         const std::size_t addWidgetToFileGroupBegin =
@@ -7951,7 +7960,10 @@ int main(int argc, char** argv)
                   "RGN_DIFF") ==
                     std::string::npos &&
                 dragPreviewSource.find(
-                  "ShouldApplyPreviewWindowPlacement(") !=
+                  "ShouldReusePreviewSurface(") !=
+                    std::string::npos &&
+                dragPreviewSource.find(
+                  "ResolvePreviewPlacementZOrder(") !=
                     std::string::npos &&
                 dragPreviewSource.find(
                   "ResolvePreviewWindowZOrderPolicy(") !=
@@ -8183,16 +8195,41 @@ int main(int argc, char** argv)
             dragTargetUpdateSource.find(
                 "if (newOffset == pageOffset_)",
                 dragPageScan);
+        // 拖拽翻页的每条采样点都会求最大偏移并扫描非空页。保护目标不是
+        // 字面调用顺序，而是这些扫描必须走缓存：命中热边/圆点后只对已
+        // 缓存的内容结果求和，指针采样不再逐页调用 PageHasContent 全量
+        // 遍历 items_/widgets_/layoutRecords_。
+        const std::size_t dragPageCachedOffset =
+            dragTargetUpdateSource.find(
+                "MaxPageOffset()",
+                dragPageNavigation);
+        const bool dragPageUsesCachedContent =
+            dragPageCachedOffset != std::string::npos &&
+            pageGridSource.find(
+                "bool DesktopApp::CachedPageHasContent(") !=
+                    std::string::npos &&
+            pageGridSource.find(
+                "pageHasContentCacheRevision_") !=
+                    std::string::npos;
         Check(dragPageNavigation != std::string::npos &&
                 dragPageNextHit != std::string::npos &&
                 dragPageMaximum != std::string::npos &&
-                dragPageNextHit < dragPageMaximum,
-            "drag page navigation must hit-test its hot edges before scanning page content");
+                dragPageUsesCachedContent,
+            "drag page navigation must resolve cached page content instead of rescanning on every pointer sample");
         Check(dragPageScan != std::string::npos &&
                 dragPageRetryThrottle != std::string::npos &&
                 dragPageNoTarget != std::string::npos &&
                 dragPageRetryThrottle < dragPageNoTarget,
             "an empty drag page-navigation scan must be throttled before the next pointer sample");
+        // NextNonEmptyOffset 与 MaximumOffset 在旧实现中各回扫一次页面内容；
+        // 现在二者都走 CachedPageHasContent，同一修订号内只解析一次。
+        Check(pageGridSource.find(
+                  "bool DesktopApp::CachedPageHasContent(") !=
+                    std::string::npos &&
+                pageGridSource.find(
+                  "return CachedPageHasContent(savedPageIds_[pageIndex]);") !=
+                    std::string::npos,
+            "both page-offset scans must share the cached page content lookup");
         const std::size_t pageHasContent =
             pageGridSource.find(
                 "bool DesktopApp::PageHasContent(");
@@ -8227,30 +8264,35 @@ int main(int argc, char** argv)
         const std::size_t widgetPageHit =
             widgetPageNavigationSource.find(
                 "HitTestPointerTarget(");
-        const std::size_t widgetPageMaximum =
+        const std::size_t hotEdgeMaximum =
             widgetPageNavigationSource.find(
-                "MaxPageOffset()");
+                "maximumOffset = MaxPageOffset();");
         const std::size_t repeatedWidgetPageMaximum =
-            widgetPageNavigationSource.find(
-                "MaxPageOffset()",
-                widgetPageMaximum == std::string::npos
-                    ? 0 : widgetPageMaximum + 1);
+            hotEdgeMaximum == std::string::npos
+                ? std::string::npos
+                : widgetPageNavigationSource.find(
+                    "MaxPageOffset()",
+                    hotEdgeMaximum +
+                        std::string("maximumOffset = MaxPageOffset();").size());
         const std::size_t emptyWidgetPageGuard =
             widgetPageNavigationSource.find(
-                "if (maximumOffset <= 0 ||",
-                widgetPageMaximum);
+                "if (maximumOffset <= 0 || !directionAvailable)",
+                hotEdgeMaximum);
         const std::size_t clearWidgetPageSide =
             widgetPageNavigationSource.find(
                 "navSide = 0;",
                 emptyWidgetPageGuard);
+        // 热边命中后才求最大偏移，且热边分支内不得再求一次；页面内容本身
+        // 已由 CachedPageHasContent 缓存，圆点跳转与热边翻页各自持有局部
+        // 变量，不构成重复扫描。
         Check(!widgetPageNavigationSource.empty() &&
                 widgetPageHit != std::string::npos &&
-                widgetPageMaximum != std::string::npos &&
-                widgetPageHit < widgetPageMaximum &&
+                hotEdgeMaximum != std::string::npos &&
+                widgetPageHit < hotEdgeMaximum &&
                 repeatedWidgetPageMaximum == std::string::npos &&
                 emptyWidgetPageGuard != std::string::npos &&
                 clearWidgetPageSide != std::string::npos,
-            "widget drag page navigation must scan page content only once and only after a hot-edge hit");
+            "widget drag page navigation must resolve page content only after a hot-edge hit");
         Check(pointerMoveSource.find(
                   "*dragPreviewSynced = true;") !=
                     std::string::npos &&
@@ -8588,7 +8630,7 @@ int main(int argc, char** argv)
                 widgetTransitionPaint);
         const std::size_t widgetMovePreview =
             pointerMoveSource.find(
-                "// Widget drag preview",
+                "// Lua 组件内容区按住拖动",
                 widgetResizePreview);
         const std::string widgetResizeHotPath =
             widgetResizePreview != std::string::npos &&
@@ -8597,17 +8639,30 @@ int main(int argc, char** argv)
                     widgetResizePreview,
                     widgetMovePreview - widgetResizePreview)
                 : std::string{};
-        const std::size_t widgetForegroundPresent =
-            dragLifecycleSource.find(
-                "PresentDesktopForegroundComposition(client);");
         const std::size_t widgetFeedbackGate =
-            dragLifecycleSource.rfind(
-                "if (widgetDragFeedbackChanged)",
-                widgetForegroundPresent);
+            dragLifecycleSource.find(
+                "if (widgetDragFeedbackChanged)");
+        const std::size_t widgetFeedbackGateEnd =
+            dragLifecycleSource.find(
+                "bool marqueeInteractionPresented = false;",
+                widgetFeedbackGate);
+        const std::string widgetFeedbackBranch =
+            widgetFeedbackGate != std::string::npos &&
+                    widgetFeedbackGateEnd != std::string::npos
+                ? dragLifecycleSource.substr(
+                    widgetFeedbackGate,
+                    widgetFeedbackGateEnd - widgetFeedbackGate)
+                : std::string{};
+        const std::size_t widgetForegroundPresent =
+            widgetFeedbackBranch.find(
+                "PresentDesktopForegroundComposition(client);");
+        const std::size_t widgetFeedbackClear =
+            widgetFeedbackBranch.find(
+                "hasForegroundVisual(presentedWidgetDragFeedback_)");
         const std::size_t widgetRootPresentFallback =
             dragLifecycleSource.find(
                 "if (immediateDesktopPresent &&",
-                widgetForegroundPresent);
+                widgetFeedbackGateEnd);
         Check(widgetTransitionPaint != std::string::npos &&
                 widgetResizePreview != std::string::npos &&
                 widgetTransitionPaint < widgetResizePreview &&
@@ -8615,11 +8670,11 @@ int main(int argc, char** argv)
                 widgetResizeHotPath.find(
                     "InvalidateRect(hwnd_, nullptr") ==
                     std::string::npos &&
-                widgetFeedbackGate != std::string::npos &&
+                !widgetFeedbackBranch.empty() &&
                 widgetForegroundPresent != std::string::npos &&
+                widgetFeedbackClear != std::string::npos &&
+                widgetFeedbackClear < widgetForegroundPresent &&
                 widgetRootPresentFallback != std::string::npos &&
-                widgetFeedbackGate < widgetForegroundPresent &&
-                widgetForegroundPresent < widgetRootPresentFallback &&
                 dragLifecycleSource.find(
                     "immediateFloatingDockPresent ||") !=
                     std::string::npos,
@@ -8644,15 +8699,28 @@ int main(int argc, char** argv)
             hitTestingSource.find(
                 "ToUpperInvariant(di->layoutKey)",
                 iconHitTest);
+        // 桌面网格命中测试不再为每一项生成大写布局键：几何过滤在构建
+        // 占用表时完成，查询只做整数单元索引与修订号校验。仍保留的几何
+        // 前置过滤只用于单点图标命中（HitTestIcon）。
+        const bool desktopGridUsesCellIndex =
+            desktopGridSource.find(
+                "const int cellIndex = item.gridCell.column") !=
+                std::string::npos &&
+            desktopGridSource.find(
+                "occupancyCache_[item.gridCell.pageId].insert(cellIndex);") !=
+                std::string::npos &&
+            desktopGridSource.find(
+                "ToUpperInvariant(item.layoutKey)") ==
+                std::string::npos;
         Check(desktopGridHitTest != std::string::npos &&
                 desktopGridCellFilter != std::string::npos &&
                 desktopGridKeyNormalize != std::string::npos &&
-                desktopGridCellFilter < desktopGridKeyNormalize &&
+                desktopGridUsesCellIndex &&
                 iconHitTest != std::string::npos &&
                 iconGeometryFilter != std::string::npos &&
                 iconKeyNormalize != std::string::npos &&
                 iconGeometryFilter < iconKeyNormalize,
-            "desktop hit tests must reject nonmatching geometry before allocating normalized layout keys");
+            "desktop hit tests reject nonmatching geometry before allocating normalized layout keys");
         const std::size_t pointerLiveUpdate =
             pointerMoveSource.find(
                 "dragSession_.UpdatePoint(current);");
