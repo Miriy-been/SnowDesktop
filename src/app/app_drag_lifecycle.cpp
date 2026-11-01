@@ -92,10 +92,25 @@ void DesktopApp::PresentPointerInteractionFrame(
 
     snowdesktop::performance::Scope performanceScope(
         "drag", "present");
-    snowdesktop::performance::Value(
-        "drag",
-        itemDragPending ? "item_frame" : "widget_frame",
-        {}, 1);
+    if (itemDragPending)
+    {
+        // 分析端需要区分“用户按住不动”和真正的反馈断档：停顿同样不产生
+        // WM_MOUSEMOVE，只看间隔会误判。把本次采样点的指针坐标压进 value，
+        // 把拖拽会话序号放进 correlation，松手再抓起才算换会话。
+        // 编码：((x + 1000000) << 22) | (y + 1000000)，两项均 < 2^22，
+        // 结果小于 2^44，double 可精确表示。
+        constexpr double kOffset = 1000000.0;
+        constexpr double kShift = 4194304.0;
+        const double packedPoint =
+            (static_cast<double>(lastMousePoint_.x) + kOffset) * kShift +
+            (static_cast<double>(lastMousePoint_.y) + kOffset);
+        snowdesktop::performance::Value(
+            "drag", "item_frame", {}, packedPoint,
+            dragSession_.SessionSerial());
+    }
+    else
+        snowdesktop::performance::Value(
+            "drag", "widget_frame", {}, 1);
     PresentActivePointerInteractionFrame(
         dragPreviewAlreadySynced);
 }

@@ -145,6 +145,14 @@ public:
     }
 
     /**
+     * @brief 获取单调递增的拖拽会话序号；每次 Begin 换新值。
+     *
+     * 用于把“松手后再次抓起”与真正的指针反馈断档区分开：两个不同会话
+     * 之间的时间差不是卡顿。
+     */
+    std::uint64_t SessionSerial() const { return sessionSerial_; }
+
+    /**
      * @brief 开始一次新的拖拽会话
      * @param source      拖拽源容器指针
      * @param items       被拖拽的 Item 列表
@@ -160,6 +168,9 @@ public:
         active_ = true;
         visualVisible_ = true;
         hasContext_ = true;
+        ++sessionSerial_;
+        if (sessionSerial_ == 0)
+            sessionSerial_ = 1;
         source_ = source;
         items_ = std::move(items);
         sourceList_ = std::move(sourceList);
@@ -561,4 +572,5 @@ private:
     GridCell presentationAnchorCell_;          /**< 应用拖拽热点偏移后的桌面请求网格 */
     std::uint64_t staticSceneRevision_ = 1;  /**< 静态场景修订版本号，用于拖拽缓存一致性判断 */
     std::uint64_t presentationRevision_ = 1; /**< 放置反馈修订号，不随纯指针移动递增 */
+    std::uint64_t sessionSerial_ = 0; /**< 拖拽会话序号，每次 Begin 递增 */
 };

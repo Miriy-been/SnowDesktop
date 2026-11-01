@@ -106,9 +106,52 @@ function Measure-DragSmoothness([string]$Path) {
     $windowEnd = [double]$threadFrames[$threadFrames.Count - 1].atMs
     $windowSeconds = [Math]::Max(0.001, ($windowEnd - $windowStart) / 1000.0)
 
+    # 两类间隔不是卡顿，必须剔除，否则会把“用户停顿”和“松手再抓起”当成掉帧：
+    #  1) 跨会话：item_frame 的 correlation 是拖拽会话序号，换会话即换一次拖拽；
+    #  2) 原地不动：value 打包了指针坐标，两端坐标相同说明用户按住了没动。
+    # 采集缺少这些信息（旧构建）时退化为逐帧全量统计，结果偏悲观但不会漏报。
+    $kCoordinateOffset = 1000000.0
+    $kCoordinateShift = 4194304.0
+    # 打包坐标最小约为 (0+1000000)*4194304 ≈ 4.19e12；旧构建的 value 恒为 1。
+    $hasSampleData = @($threadFrames | Where-Object { [double]$_.value -gt 4096 }).Count -gt 0
+    $decodePoint = {
+        param($Frame)
+        $packed = [double]$Frame.value
+        [pscustomobject]@{
+            session = [string]$Frame.correlation
+            x = [Math]::Floor($packed / $kCoordinateShift) - $kCoordinateOffset
+            y = ($packed % $kCoordinateShift) - $kCoordinateOffset
+        }
+    }
+
     $intervals = New-Object System.Collections.Generic.List[double]
-    for ($index = 1; $index -lt $threadFrames.Count; ++$index) {
+    $stationaryIntervals = 0
+    $crossSessionIntervals = 0
+    $sessionCount = 0
+    $lastSession = $null
+    for ($index = 0; $index -lt $threadFrames.Count; ++$index) {
+        $current = if ($hasSampleData) { & $decodePoint $threadFrames[$index] } else { $null }
+        if ($null -ne $current) {
+            if ($null -eq $lastSession -or $current.session -ne $lastSession) {
+                ++$sessionCount
+                $lastSession = $current.session
+            }
+        }
+        if ($index -eq 0) { continue }
+        if ($null -ne $current) {
+            $previous = & $decodePoint $threadFrames[$index - 1]
+            if ($current.session -ne $previous.session) { ++$crossSessionIntervals; continue }
+            if ($current.x -eq $previous.x -and $current.y -eq $previous.y) {
+                ++$stationaryIntervals
+                continue
+            }
+        }
         $intervals.Add([double]$threadFrames[$index].atMs - [double]$threadFrames[$index - 1].atMs)
+    }
+    if ($sessionCount -eq 0) { $sessionCount = 1 }
+    if ($intervals.Count -eq 0) {
+        throw ('同一拖拽会话内没有发生位移的相邻采样，无法计算间隔。' +
+            ' / No pointer movement inside a single drag session.')
     }
     $intervalArray = $intervals.ToArray()
     $intervalMedian = Get-Median $intervalArray
@@ -143,6 +186,9 @@ function Measure-DragSmoothness([string]$Path) {
 
     $metrics = [ordered]@{
         dragFrameCount      = $threadFrames.Count
+        dragSessionCount    = $sessionCount
+        stationaryIntervals = $stationaryIntervals
+        crossSessionIntervals = $crossSessionIntervals
         dragWindowSeconds   = [Math]::Round($windowSeconds, 3)
         samplingHz          = [Math]::Round($threadFrames.Count / $windowSeconds, 1)
         intervalMedianMs    = [Math]::Round($intervalMedian, 2)
