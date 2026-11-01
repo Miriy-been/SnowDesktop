@@ -429,16 +429,15 @@ bool WidgetContainer::HitResizeHandle(POINT pt) const
 WidgetHit WidgetContainer::HitTestWidget(POINT pt) const
 {
     RECT frame = GetFrameRect();
-    // 拖拽命中区向下扩展两倍栏高，方便抓取（对齐旧版手感）。
-    const int handleHeight = Cu(GetBarHeight());
-    RECT dragFrame = frame;
-    dragFrame.bottom += handleHeight * 2;
-    if (!PtInRect(&dragFrame, pt)) return WidgetHit::None;
+    // 命中范围严格限制在组件可见边界内。旧实现把命中区向下扩展两倍栏高，
+    // 并在 pt.y >= frame.bottom 时无条件返回 MoveHandle，导致组件下方的
+    // 桌面空白也能拖动组件。拖动入口改为组件内的移动手柄与底栏区域。
+    if (!PtInRect(&frame, pt)) return WidgetHit::None;
 
     if (HitResizeHandle(pt)) return WidgetHit::ResizeHandle;
 
     RECT move = GetMoveHandleRect();
-    if (pt.y >= frame.bottom || PtInRect(&move, pt))
+    if (PtInRect(&move, pt))
         return WidgetHit::MoveHandle;
 
     return WidgetHit::Content;
