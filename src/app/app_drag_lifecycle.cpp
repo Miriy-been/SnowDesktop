@@ -1,6 +1,7 @@
 #include "app.h"
 #include "../drag_visual_rules.h"
 #include "../page_navigation_rules.h"
+#include "../performance_trace.h"
 #include "../widget_visibility_rules.h"
 
 // Drag-scene invalidation, presentation and session teardown.
@@ -74,6 +75,32 @@ void DesktopApp::PresentOleDragInteractionFrame()
 }
 
 void DesktopApp::PresentPointerInteractionFrame(
+    bool dragPreviewAlreadySynced)
+{
+    // 每个指针采样都会走到这里，只有拖拽/组件手势才属于拖拽反馈预算。
+    // 非拖拽移动不计入 drag 作用域，避免把普通悬停算进平滑度样本。
+    const bool widgetPreviewPending =
+        widgetAction_ == WidgetAction::Move ||
+        widgetAction_ == WidgetAction::Resize;
+    const bool itemDragPending = dragSession_.IsActive();
+    if (!itemDragPending && !widgetPreviewPending)
+    {
+        PresentActivePointerInteractionFrame(
+            dragPreviewAlreadySynced);
+        return;
+    }
+
+    snowdesktop::performance::Scope performanceScope(
+        "drag", "present");
+    snowdesktop::performance::Value(
+        "drag",
+        itemDragPending ? "item_frame" : "widget_frame",
+        {}, 1);
+    PresentActivePointerInteractionFrame(
+        dragPreviewAlreadySynced);
+}
+
+void DesktopApp::PresentActivePointerInteractionFrame(
     bool dragPreviewAlreadySynced)
 {
     // Move the cached compact drag surface before any desktop or Dock paint.

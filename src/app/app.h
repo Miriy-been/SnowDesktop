@@ -1127,6 +1127,9 @@ private:
     /** @brief 同步呈现桌面拖动及浮动 Dock 指针反馈。 */
     void PresentPointerInteractionFrame(
         bool dragPreviewAlreadySynced = false);
+    /** @brief PresentPointerInteractionFrame 的实际呈现主体。 */
+    void PresentActivePointerInteractionFrame(
+        bool dragPreviewAlreadySynced);
     bool CreateDragPreviewWindow();
     void DestroyDragPreviewWindow();
     void HideDragPreviewWindow();

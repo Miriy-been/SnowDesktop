@@ -1,5 +1,6 @@
 #include "app.h"
 #include "../drag_visual_rules.h"
+#include "../performance_trace.h"
 
 // Compact top-level DComp surface used only for the custom drag ghost. The
 // desktop, floating Dock and popup surfaces keep rendering drop guidance, but
@@ -177,6 +178,8 @@ HRESULT DesktopApp::CreateOrResizeDragPreviewCompositionSurface(
 bool DesktopApp::RenderDragPreviewCompositionFrame(
     const RECT& desktopBounds)
 {
+    snowdesktop::performance::Scope performanceScope(
+        "drag", "preview.render");
     if (dragPreviewCompositionPaintInProgress_)
         return false;
     dragPreviewCompositionPaintInProgress_ = true;
