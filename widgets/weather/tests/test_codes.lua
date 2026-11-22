@@ -39,23 +39,87 @@ return {
         assert(codes.windKey(-90) == "lua_widget.weather.wind_n", "negative")
         return true
     end,
+    -- Geo fixtures use real Open-Meteo names and coordinates so the scoring
+    -- rules are exercised against actual responses. The CJK values are built
+    -- from code points precisely so that no user-facing text lives here.
     ["picks geocoding candidates by match quality"] = function()
-        local hangzhou = { name = "Hangzhou", latitude = 30.29 }
-        local binjiang = { name = "Binjiang", latitude = 30.21 }
-        local changhe = { name = "Changhe", latitude = 30.20 }
-        -- Exact name match wins regardless of order.
+        local hangzhou = { name = "\u{676D}\u{5DDE}", latitude = 30.29, longitude = 120.16 }
+        local binjiang = { name = "\u{6EE8}\u{6C5F}", latitude = 30.21, longitude = 120.21 }
+        local changhe = { name = "\u{957F}\u{6CB3}", latitude = 30.20, longitude = 120.19 }
         local exact = codes.pickLocation(
-            { hangzhou, binjiang, changhe }, "binjiang")
+            { hangzhou, binjiang, changhe }, binjiang.name)
         assert(exact == binjiang, "exact match")
-        -- Prefix match beats the first candidate.
         local prefix = codes.pickLocation(
-            { hangzhou, binjiang, changhe }, "bin")
+            { hangzhou, binjiang, changhe }, binjiang.name:sub(1, 2))
         assert(prefix == binjiang, "prefix match")
-        -- Otherwise the first candidate is kept.
         local fallback = codes.pickLocation(
-            { hangzhou, binjiang }, "xxx")
+            { hangzhou, binjiang }, "\u{65E0}\u{5173}")
         assert(fallback == hangzhou, "fallback")
         assert(codes.pickLocation(nil, "x") == nil, "no results")
+        return true
+    end,
+    ["prefers the larger administrative unit among equal name matches"] = function()
+        -- Real Open-Meteo response: a Zhejiang city (PPLA, 11.9M) and a
+        -- Sichuan village (PPL, no population) 1725 km away share one name.
+        -- The village must never win, whatever order the API returns.
+        local zhejiang = { name = "\u{676D}\u{5DDE}", latitude = 30.29365,
+            longitude = 120.16142, feature_code = "PPLA",
+            population = 11936010 }
+        local sichuan = { name = "\u{676D}\u{5DDE}", latitude = 30.06517,
+            longitude = 102.19527, feature_code = "PPL" }
+        local forward = codes.pickLocation(
+            { zhejiang, sichuan }, zhejiang.name)
+        assert(forward == zhejiang, "correct city first")
+        local reversed = codes.pickLocation(
+            { sichuan, zhejiang }, zhejiang.name)
+        assert(reversed == zhejiang, "correct city survives API reordering")
+        return true
+    end,
+    ["leaves pinyin queries to the API relevance order"] = function()
+        -- Open-Meteo performs the transliteration match itself and already
+        -- ranks Shanghai's district (PPLA4, 5.68M) before a Shanxi village
+        -- literally spelled "Pudong". Re-ranking a latin query would let that
+        -- village's exact literal match win, so the API order must be kept.
+        local district = { name = "\u{6D66}\u{4E1C}\u{65B0}\u{533A}", latitude = 31.23995,
+            longitude = 121.50094, feature_code = "PPLA4",
+            population = 5681512 }
+        local literalVillage = { name = "Pudong", latitude = 35.2,
+            longitude = 111.4, feature_code = "PPL" }
+        local chosen = codes.pickLocation(
+            { district, literalVillage }, "Pudong")
+        assert(chosen == district, "pinyin query keeps API order")
+        -- A CJK query is re-ranked normally.
+        local cjk = codes.pickLocation(
+            { literalVillage, district }, "\u{6D66}\u{4E1C}")
+        assert(cjk == district, "CJK query matches on text")
+        return true
+    end,
+    ["rejects candidates without usable coordinates"] = function()
+        local broken = { name = "\u{676D}\u{5DDE}", latitude = 30.29 }
+        local usable = { name = "\u{676D}\u{5DDE}", latitude = 30.29,
+            longitude = 120.16 }
+        assert(codes.pickLocation({ broken, usable }, usable.name) == usable,
+            "candidate missing longitude is skipped")
+        -- Nothing usable still returns a candidate so the caller can raise
+        -- its own error instead of crashing on nil.
+        assert(codes.pickLocation({ broken }, broken.name) == broken,
+            "unusable-only fallback")
+        return true
+    end,
+    ["distinguishes a missing location from a network failure"] = function()
+        local title, hint = codes.failureTextKeys("location")
+        assert(title == "lua_widget.weather.location_not_found",
+            "location miss gets its own title")
+        assert(hint == "lua_widget.weather.location_hint",
+            "location miss points at the city setting")
+        title, hint = codes.failureTextKeys("network")
+        assert(title == "lua_widget.weather.request_failed",
+            "network keeps the generic title")
+        assert(hint == "lua_widget.weather.settings_hint",
+            "network keeps the generic hint")
+        title, hint = codes.failureTextKeys(nil)
+        assert(title == "lua_widget.weather.request_failed",
+            "unknown failure falls back to network copy")
         return true
     end,
     ["parses manual coordinate pairs"] = function()

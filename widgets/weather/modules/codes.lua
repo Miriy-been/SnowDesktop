@@ -87,25 +87,126 @@ function codes.windKey(degrees)
     return keys[bearing + 1]
 end
 
---- Pick the best geocoding result for a query. Exact name matches win,
--- then prefix matches, then the first candidate. Supports district-level
--- queries such as "滨江区". Returns nil without usable candidates.
+--- Admin level encoded in a GeoNames feature code: 1 = country capital,
+-- 2 = first-order (province), 3 = second-order (city), 4 = third-order
+-- (district/county). Returns 0 for non-administrative or missing codes.
+local function featureRank(candidate)
+    local code = tostring(candidate and candidate.feature_code or "")
+    local digit = code:match("^PPLA([1-4])$")
+    if digit then return 5 - tonumber(digit) end
+    if code == "PPLA" or code == "PPLC" then return 5 end
+    if code:match("^PPL") then return 1 end
+    return 0
+end
+
+--- Whether a string contains any character outside plain ASCII.
+local function hasNonAscii(value)
+    for index = 1, #value do
+        if value:byte(index) > 127 then return true end
+    end
+    return false
+end
+
+--- Whether a candidate name is comparable to the query by text.
+--
+-- Pinyin is the crux: querying "Pudong" returns "浦东新区" (Chinese name) and
+-- "Pudong" (a village in Shanxi or the Philippines). Comparing those names
+-- textually is meaningless — one is transliterated, the other is not — and
+-- doing so lets a literal latin village outrank the intended Chinese city.
+-- So a text comparison only counts when BOTH sides use the same script:
+-- CJK query against CJK name, or latin query against latin name.
+local function comparable(name, normalized)
+    if name == "" or normalized == "" then return false end
+    return hasNonAscii(name) == hasNonAscii(normalized)
+end
+
+--- Text match tier of a candidate name against the normalized query:
+-- 3 exact, 2 prefix, 1 contains, 0 no comparable text match.
+local function matchTier(name, normalized)
+    if not comparable(name, normalized) then return 0 end
+    if name == normalized then return 3 end
+    if name:sub(1, #normalized) == normalized then return 2 end
+    if name:find(normalized, 1, true) then return 1 end
+    return 0
+end
+
+--- Score one geocoding candidate for the query. Higher is better.
+-- Only meaningful among candidates of the same match tier; see pickLocation.
+local function scoreCandidate(candidate, normalized)
+    if type(candidate) ~= "table" then return nil end
+    local name = string.lower(tostring(candidate.name or ""))
+    if name == "" then return nil end
+    local lat = tonumber(candidate.latitude)
+    local lon = tonumber(candidate.longitude)
+    if not lat or not lon then return nil end
+    if lat < -90 or lat > 90 or lon < -180 or lon > 180 then return nil end
+
+    local tier = matchTier(name, normalized)
+    -- Population is the strongest signal among equally good name matches.
+    -- Log-scale it so one megacity cannot drown out every other factor, and
+    -- keep its maximum (60) far below one tier step so it never promotes a
+    -- weaker textual match.
+    local population = tonumber(candidate.population) or 0
+    if population < 0 then population = 0 end
+    local populationScore = 0
+    if population >= 1 then
+        populationScore = math.min(6, math.log(population, 10)) * 10
+    end
+
+    return tier * 1000 + populationScore + featureRank(candidate)
+end
+
+--- Pick the best geocoding result for a query.
+--
+-- Ordering rationale:
+--
+--  * A pinyin/latin query ("Pudong", "Chaoyang") is left entirely to
+--    Open-Meteo's own relevance ranking. The API performs the transliteration
+--    match itself and already returns 浦东新区 (Shanghai) before 浦东 (a
+--    Zhejiang village), and 朝阳市 (Liaoning, 410k) before 朝阳 (Chongqing,
+--    13k). Comparing a latin query against latin *transliterations* of Chinese
+--    villages is meaningless — a Shanxi village literally spelled "Pudong"
+--    would exact-match — so re-ranking there only makes things worse.
+--
+--  * A CJK query ("杭州") is re-ranked because every candidate name is then
+--    directly comparable, and among equally exact matches the larger
+--    administrative unit must win. Open-Meteo returns "杭州" twice — Zhejiang
+--    (PPLA, population 11.9M) and a Sichuan village (PPL, no population)
+--    1725 km away — and the old first-match rule could keep the village.
+--
+--  * Among CJK candidates of the same match tier, ordering uses population
+--    (log-scaled, capped so it never crosses a tier boundary) and then the
+--    GeoNames feature code.
+--
+-- Ties keep the earlier (API relevance order) candidate.
 function codes.pickLocation(results, query)
     if type(results) ~= "table" or #results == 0 then return nil end
     local normalized = string.lower(tostring(query or ""))
-    local prefix = nil
+    -- Latin/pinyin (or empty) query: keep the API's ordering.
+    if not hasNonAscii(normalized) then return results[1] end
+
+    local bestTier = 0
     for index = 1, #results do
         local candidate = results[index]
-        local name = string.lower(tostring(candidate and candidate.name or ""))
-        if name ~= "" then
-            if name == normalized then return candidate end
-            if not prefix and normalized ~= "" and
-                name:sub(1, #normalized) == normalized then
-                prefix = candidate
-            end
+        if type(candidate) == "table" then
+            local name = string.lower(tostring(candidate.name or ""))
+            local tier = matchTier(name, normalized)
+            if tier > bestTier then bestTier = tier end
         end
     end
-    return prefix or results[1]
+    -- No candidate shares the query's script: trust the API order.
+    if bestTier == 0 then return results[1] end
+
+    local best, bestScore = nil, nil
+    for index = 1, #results do
+        local candidate = results[index]
+        local score = scoreCandidate(candidate, normalized)
+        if score and score >= bestTier * 1000 and
+            (not bestScore or score > bestScore) then
+            best, bestScore = candidate, score
+        end
+    end
+    return best or results[1]
 end
 
 --- Parse a "latitude,longitude" coordinate pair such as "26.43, 106.67".
@@ -122,6 +223,21 @@ function codes.parseCoords(value)
         return nil
     end
     return lat, lon
+end
+
+--- Localization keys for a refresh failure.
+--
+-- A geocoding miss is not a network problem: telling the user to "check your
+-- network" when the city name simply was not found sends them looking in the
+-- wrong place, and the real fix (correct the name or enter coordinates) is
+-- in the settings. Returns the title key and the hint key.
+function codes.failureTextKeys(failure)
+    if failure == "location" then
+        return "lua_widget.weather.location_not_found",
+            "lua_widget.weather.location_hint"
+    end
+    return "lua_widget.weather.request_failed",
+        "lua_widget.weather.settings_hint"
 end
 
 --- Weekday index from an ISO date string "YYYY-MM-DD". 0 = Sunday .. 6 =

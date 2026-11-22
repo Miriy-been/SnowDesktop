@@ -302,13 +302,25 @@ local FORECAST_PARAMS =
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset" ..
     "&timezone=auto&forecast_days=7"
 
+-- Restrict city lookups to China when the UI language is Chinese. Without it
+-- a pinyin query like "Pudong" also returns foreign towns (a Filipino village
+-- is literally named "Pudong"), and the CJK/name comparison in
+-- codes.pickLocation cannot tell them apart. Other languages keep the
+-- worldwide search so expatriates can still find their own city.
+local CN_LANGUAGES = { ["zh-CN"] = true, ["zh-TW"] = true }
+
+local function geocodingCountryFilter()
+    return CN_LANGUAGES[l10n.language()] and "&countryCode=CN" or ""
+end
+
 local function buildRequestUrl(cfg, kind)
     if kind == "ip" then
         return "https://ipwho.is/"
     elseif kind == "geocode" then
         return "https://geocoding-api.open-meteo.com/v1/search?name=" ..
             urlEncode(cfg.location) .. "&count=10&format=json&language=" ..
-            (LANG_MAP[l10n.language()] or "en")
+            (LANG_MAP[l10n.language()] or "en") ..
+            geocodingCountryFilter()
     end
     return "https://api.open-meteo.com/v1/forecast?latitude=" ..
         tostring(model_lat or 0) .. "&longitude=" .. tostring(model_lon or 0) ..
@@ -336,6 +348,7 @@ local function startNext(model)
     else
         model.loading = false
         model.error = true
+        model.failure = "network"
         model.queue = {}
         widget.log("warn", "network.request rejected: " ..
             tostring(requestError))
@@ -345,6 +358,7 @@ end
 local function refreshAll(model)
     local cfg = config()
     model.error = nil
+    model.failure = nil
     model.queue = {}
     local lat, lon = codes.parseCoords(cfg.location)
     if lat then
@@ -411,6 +425,7 @@ end
 local function finishChain(model)
     model.loading = false
     model.error = nil
+    model.failure = nil
     model.updatedEpoch = time.now()
     storage.set("snapshot", {
         now = model.now,
@@ -431,6 +446,7 @@ local function handleTaskComplete(model, value)
         type(value.value.body) ~= "string" or value.value.body == "" then
         model.loading = false
         model.error = true
+        model.failure = "network"
         model.queue = {}
         widget.invalidate()
         return
@@ -440,6 +456,7 @@ local function handleTaskComplete(model, value)
         if type(payload) ~= "table" or tonumber(payload.latitude) == nil then
             model.loading = false
             model.error = true
+            model.failure = "network"
             model.queue = {}
             widget.invalidate()
             return
@@ -452,6 +469,7 @@ local function handleTaskComplete(model, value)
         if not chosen or tonumber(chosen.latitude) == nil then
             model.loading = false
             model.error = true
+            model.failure = "location"
             model.queue = {}
             widget.invalidate()
             return
@@ -463,6 +481,7 @@ local function handleTaskComplete(model, value)
         if type(payload) ~= "table" or not applyForecast(model, payload) then
             model.loading = false
             model.error = true
+            model.failure = "network"
             model.queue = {}
             widget.invalidate()
             return
@@ -809,9 +828,10 @@ local function render(context, model)
     widget.setTitle(title)
 
     if not model.now and model.error then
+        local failureTitle, failureHint =
+            codes.failureTextKeys(model.failure)
         drawStateCard(model, width, height, colors, m, "rain",
-            tr("lua_widget.weather.request_failed"), m.body, colors.error,
-            tr("lua_widget.weather.settings_hint"))
+            tr(failureTitle), m.body, colors.error, tr(failureHint))
         return
     end
     if not model.now then

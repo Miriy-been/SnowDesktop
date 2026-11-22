@@ -65,7 +65,9 @@
       "lua_widget.weather.preview_standard": "标准",
       "lua_widget.weather.preview_standard_hint": "实时天气加 24 小时趋势",
       "lua_widget.weather.preview_wide": "横向全览",
-      "lua_widget.weather.preview_wide_hint": "24 小时趋势与 7 天预报并列"
+      "lua_widget.weather.preview_wide_hint": "24 小时趋势与 7 天预报并列",
+      "lua_widget.weather.location_not_found": "找不到这个地名",
+      "lua_widget.weather.location_hint": "请检查城市名称，或直接填写坐标"
     },
     "en-US": {
       "lua_widget.weather.name": "Weather",
@@ -117,7 +119,9 @@
       "lua_widget.weather.preview_standard": "Standard",
       "lua_widget.weather.preview_standard_hint": "Current conditions with an hourly trend.",
       "lua_widget.weather.preview_wide": "Wide",
-      "lua_widget.weather.preview_wide_hint": "Hourly trend and the 7-day forecast side by side."
+      "lua_widget.weather.preview_wide_hint": "Hourly trend and the 7-day forecast side by side.",
+      "lua_widget.weather.location_not_found": "Location not found",
+      "lua_widget.weather.location_hint": "Check the city name or enter coordinates"
     },
     "zh-TW": {
       "lua_widget.weather.name": "天氣",
@@ -169,7 +173,9 @@
       "lua_widget.weather.preview_standard": "標準",
       "lua_widget.weather.preview_standard_hint": "即時天氣加 24 小時趨勢",
       "lua_widget.weather.preview_wide": "橫向全覽",
-      "lua_widget.weather.preview_wide_hint": "24 小時趨勢與 7 天預報並列"
+      "lua_widget.weather.preview_wide_hint": "24 小時趨勢與 7 天預報並列",
+      "lua_widget.weather.location_not_found": "找不到這個地名",
+      "lua_widget.weather.location_hint": "請檢查城市名稱，或直接填寫座標"
     },
     "ja-JP": {
       "lua_widget.weather.name": "天気",
@@ -221,7 +227,9 @@
       "lua_widget.weather.preview_standard": "スタンダード",
       "lua_widget.weather.preview_standard_hint": "現在の天気と 24 時間の推移",
       "lua_widget.weather.preview_wide": "ワイド",
-      "lua_widget.weather.preview_wide_hint": "24 時間の推移と 7 日間予報を並べて表示"
+      "lua_widget.weather.preview_wide_hint": "24 時間の推移と 7 日間予報を並べて表示",
+      "lua_widget.weather.location_not_found": "地名が見つかりません",
+      "lua_widget.weather.location_hint": "都市名を確認するか、座標を入力してください"
     },
     "ko-KR": {
       "lua_widget.weather.name": "날씨",
@@ -273,7 +281,9 @@
       "lua_widget.weather.preview_standard": "표준",
       "lua_widget.weather.preview_standard_hint": "현재 날씨와 24시간 추이",
       "lua_widget.weather.preview_wide": "넓게",
-      "lua_widget.weather.preview_wide_hint": "24시간 추이와 7일 예보를 나란히 표시"
+      "lua_widget.weather.preview_wide_hint": "24시간 추이와 7일 예보를 나란히 표시",
+      "lua_widget.weather.location_not_found": "지명을 찾을 수 없음",
+      "lua_widget.weather.location_hint": "도시 이름을 확인하거나 좌표를 입력하세요"
     },
     "de-DE": {
       "lua_widget.weather.name": "Wetter",
@@ -325,7 +335,9 @@
       "lua_widget.weather.preview_standard": "Standard",
       "lua_widget.weather.preview_standard_hint": "Aktuelles Wetter mit 24-Stunden-Trend",
       "lua_widget.weather.preview_wide": "Breit",
-      "lua_widget.weather.preview_wide_hint": "24-Stunden-Trend und 7-Tage-Vorhersage nebeneinander"
+      "lua_widget.weather.preview_wide_hint": "24-Stunden-Trend und 7-Tage-Vorhersage nebeneinander",
+      "lua_widget.weather.location_not_found": "Ort nicht gefunden",
+      "lua_widget.weather.location_hint": "Städtenamen prüfen oder Koordinaten eingeben"
     },
     "fr-FR": {
       "lua_widget.weather.name": "Météo",
@@ -377,7 +389,9 @@
       "lua_widget.weather.preview_standard": "Standard",
       "lua_widget.weather.preview_standard_hint": "Conditions actuelles et tendance 24 h",
       "lua_widget.weather.preview_wide": "Large",
-      "lua_widget.weather.preview_wide_hint": "Tendance 24 h et prévisions 7 jours côte à côte"
+      "lua_widget.weather.preview_wide_hint": "Tendance 24 h et prévisions 7 jours côte à côte",
+      "lua_widget.weather.location_not_found": "Lieu introuvable",
+      "lua_widget.weather.location_hint": "Vérifiez le nom de la ville ou saisissez des coordonnées"
     },
     "es-ES": {
       "lua_widget.weather.name": "Tiempo",
@@ -429,7 +443,9 @@
       "lua_widget.weather.preview_standard": "Estándar",
       "lua_widget.weather.preview_standard_hint": "El tiempo actual con la tendencia de 24 h",
       "lua_widget.weather.preview_wide": "Ancho",
-      "lua_widget.weather.preview_wide_hint": "Tendencia de 24 h y previsión de 7 días lado a lado"
+      "lua_widget.weather.preview_wide_hint": "Tendencia de 24 h y previsión de 7 días lado a lado",
+      "lua_widget.weather.location_not_found": "Ubicación no encontrada",
+      "lua_widget.weather.location_hint": "Comprueba el nombre o introduce coordenadas"
     },
     "es-419": {
       "lua_widget.weather.name": "Clima",
@@ -481,7 +497,9 @@
       "lua_widget.weather.preview_standard": "Estándar",
       "lua_widget.weather.preview_standard_hint": "El clima actual con la tendencia de 24 h",
       "lua_widget.weather.preview_wide": "Ancho",
-      "lua_widget.weather.preview_wide_hint": "Tendencia de 24 h y pronóstico de 7 días lado a lado"
+      "lua_widget.weather.preview_wide_hint": "Tendencia de 24 h y pronóstico de 7 días lado a lado",
+      "lua_widget.weather.location_not_found": "Ubicación no encontrada",
+      "lua_widget.weather.location_hint": "Revisa el nombre o ingresa coordenadas"
     },
     "pt-BR": {
       "lua_widget.weather.name": "Clima",
@@ -533,7 +551,9 @@
       "lua_widget.weather.preview_standard": "Padrão",
       "lua_widget.weather.preview_standard_hint": "O tempo atual com a tendência de 24 h",
       "lua_widget.weather.preview_wide": "Largo",
-      "lua_widget.weather.preview_wide_hint": "Tendência de 24 h e previsão de 7 dias lado a lado"
+      "lua_widget.weather.preview_wide_hint": "Tendência de 24 h e previsão de 7 dias lado a lado",
+      "lua_widget.weather.location_not_found": "Local não encontrado",
+      "lua_widget.weather.location_hint": "Verifique o nome ou informe as coordenadas"
     }
   },
   "defaultSize": {
