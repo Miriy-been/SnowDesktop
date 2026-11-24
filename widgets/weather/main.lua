@@ -562,7 +562,11 @@ local function drawRightText(rightX, y, text, font, color, bold)
     return measured.height
 end
 
-local function detailParts(model)
+--- Detail parts in drop order: feels-like, then humidity, then wind.
+-- `limit` caps how many are produced at all; the content plan uses it to
+-- drop the widest, least essential item on narrow surfaces instead of
+-- letting fitDetails chop the line mid-way.
+local function detailParts(model, limit)
     local now = model.now
     if not now then return {} end
     local parts = {}
@@ -578,6 +582,11 @@ local function detailParts(model)
         parts[#parts + 1] = tr("lua_widget.weather.wind_fmt",
             tr(codes.windKey(now.windDeg)), tostring(math.floor(
                 tonumber(now.windSpeed) + 0.5)))
+    end
+    if limit and limit < #parts then
+        for index = #parts, limit + 1, -1 do
+            parts[index] = nil
+        end
     end
     return parts
 end
@@ -597,7 +606,7 @@ local function fitDetails(parts, font, maxWidth)
     return parts[1] or ""
 end
 
-local function drawHero(x, y, w, h, model, colors, m, mode)
+local function drawHero(x, y, w, h, model, colors, m, mode, plan)
     local now = model.now
     if not now then return end
     local kind = codes.wmoKind(now.wmo, currentNight(model))
@@ -607,7 +616,8 @@ local function drawHero(x, y, w, h, model, colors, m, mode)
         condition = condition .. " · " .. model.city
     end
     if mode == "stacked" then
-        local details = fitDetails(detailParts(model), m.caption,
+        local details = fitDetails(
+            detailParts(model, plan and plan.detailParts), m.caption,
             math.max(20, w - m.sm))
         local iconS = math.min(w * 0.50, h * 0.34)
         local tempFont = math.min(w * 0.26, h * 0.24)
@@ -639,7 +649,8 @@ local function drawHero(x, y, w, h, model, colors, m, mode)
         local iconS = math.min(h * 0.84, w * 0.32)
         drawWeatherGlyph(kind, x + w - iconS / 2, y + h * 0.52, iconS, colors)
         local textW = w - iconS - m.sm * 2
-        local details = fitDetails(detailParts(model), m.caption,
+        local details = fitDetails(
+            detailParts(model, plan and plan.detailParts), m.caption,
             math.max(20, textW))
         local tempFont = math.min(h * 0.54, textW * 0.34)
         local tempText = formatTemp(now.temp)
@@ -648,6 +659,14 @@ local function drawHero(x, y, w, h, model, colors, m, mode)
         local detailM = details ~= ""
             and draw.measureText(details, m.caption, 0, false) or nil
         local stackH = tempM.height + m.xs + condM.height
+        -- Same rule as the stacked hero: the detail line is optional, so drop
+        -- it rather than letting the block exceed its own box and overlap the
+        -- hourly labels below. Before this check a short surface pushed the
+        -- detail text straight onto "Now / 18:00".
+        if detailM and stackH + m.xs + detailM.height > h then
+            detailM = nil
+            details = ""
+        end
         if detailM then stackH = stackH + m.xs + detailM.height end
         local cursor = y + math.max(0, (h - stackH) / 2)
         draw.text(x, cursor, tempText, tempFont, colors.primary, textW,
@@ -663,16 +682,36 @@ local function drawHero(x, y, w, h, model, colors, m, mode)
     end
 end
 
-local function drawHourlyStrip(x, y, w, h, model, colors, m, night)
+local function drawHourlyStrip(x, y, w, h, model, colors, m, night, plan)
     local count = math.min(#model.hourly, 8)
     if count <= 0 then return end
     count = math.max(1, math.min(count, math.floor(w / (44 * m.scale))))
+    -- The content plan already decided how many cells fit and whether the
+    -- precipitation row is affordable; honour both.
+    if plan and plan.hourlyCells and plan.hourlyCells > 0 then
+        count = math.max(1, math.min(count, plan.hourlyCells))
+    end
     local cellW = w / count
     local labelFont = m.caption
     local tempFont = m.small
     local labelH = draw.measureText("00", labelFont, 0, false).height
     local tempH = draw.measureText("00°", tempFont, 0, false).height
-    local iconS = math.min(cellW * 0.60, h - labelH - tempH - m.xs * 3)
+    -- Reserve the precipitation row whenever it will be drawn. Previously the
+    -- glyph budget ignored it, so a "46%" line rendered below the strip and
+    -- bled into the daily forecast underneath.
+    local pop = 0
+    if not plan or plan.hourlyPop ~= false then
+        for index = 1, count do
+            local value = tonumber(model.hourly[index] and
+                model.hourly[index].pop)
+            if value and value >= 30 then
+                pop = math.max(pop, draw.measureText("00%", m.caption,
+                    0, false).height)
+            end
+        end
+    end
+    local popH = pop > 0 and (pop + 1) or 0
+    local iconS = math.min(cellW * 0.60, h - labelH - tempH - popH - m.xs * 3)
     iconS = math.max(iconS, 8)
     for index = 1, count do
         local hour = model.hourly[index]
@@ -694,20 +733,24 @@ local function drawHourlyStrip(x, y, w, h, model, colors, m, night)
         local tempY = iconY + iconS + m.xs
         drawCenteredText(cx, tempY, formatTemp(hour.temp), tempFont,
             colors.secondary, cellW)
-        local pop = tonumber(hour.pop)
-        if pop and pop >= 30 then
-            drawCenteredText(cx, tempY + tempH + 1, pop .. "%", m.caption,
-                colors.cool, cellW)
+        local popValue = tonumber(hour.pop)
+        if popH > 0 and popValue and popValue >= 30 then
+            drawCenteredText(cx, tempY + tempH + 1, popValue .. "%",
+                m.caption, colors.cool, cellW)
         end
     end
 end
 
-local function drawDaily(x, y, w, h, model, colors, m, night, withBar)
+local function drawDaily(x, y, w, h, model, colors, m, night, withBar,
+    rowLimit)
     -- Minimum readable row height; never overlap rows when the surface is
     -- short — drop the trailing days instead.
     local minRowH = math.max(m.row * 0.82, 16 * m.scale)
     local maxRows = math.max(1, math.floor(h / minRowH))
     local rowCount = math.min(#model.daily, 7, maxRows)
+    if rowLimit and rowLimit > 0 then
+        rowCount = math.min(rowCount, rowLimit)
+    end
     if rowCount <= 0 or h < minRowH * 0.6 then return end
     local rowH = math.min(m.row * 1.14, h / rowCount)
     local today = isoToday()
@@ -841,61 +884,81 @@ local function render(context, model)
     end
 
     local night = currentNight(model)
-    local ratio = width / height
-    local isWide = ratio >= 1.95
-    local isTall = ratio < 0.95
 
-    if isWide then
+    -- One shared plan decides the arrangement, how many detail parts and
+    -- hourly cells survive, whether the precipitation row is affordable, and
+    -- how many daily rows fit. Keeping it in codes.lua means every size is
+    -- covered by unit tests instead of ad-hoc thresholds buried in here.
+    local innerW = width - pad * 2
+    local innerH = height - pad * 2
+    local anyPop = false
+    for index = 1, #model.hourly do
+        local value = tonumber(model.hourly[index].pop)
+        if value and value >= 30 then
+            anyPop = true
+            break
+        end
+    end
+    local plan = codes.contentPlan({
+        width = innerW,
+        height = innerH,
+        row = m.row,
+        scale = m.scale,
+        hourlyCount = #model.hourly,
+        dailyCount = #model.daily,
+        hasPop = anyPop,
+    })
+
+    if plan.heroMode == "wide" then
         local heroW = math.max(width * 0.30, m.row * 5.5)
         drawHero(pad, pad, heroW, height - pad * 2, model, colors, m,
-            "stacked")
+            "stacked", plan)
         local rightX = pad + heroW + m.lg
         local rightW = width - rightX - pad
         if rightW > 80 * m.scale then
-            local stripH = m.row * 2.4
-            local remaining = height - pad * 2 - stripH - m.md
-            if remaining >= m.row * 0.8 then
+            if plan.showHourly and plan.showDaily then
+                local stripH = plan.hourlyHeight
                 drawHourlyStrip(rightX, pad, rightW, stripH, model, colors,
-                    m, night)
+                    m, night, plan)
                 local dividerY = pad + stripH + m.md / 2
                 draw.line(rightX, dividerY, width - pad, dividerY, unit,
                     colors.track, 0.10)
-                drawDaily(rightX, pad + stripH + m.md, rightW, remaining,
-                    model, colors, m, night, true)
-            else
+                local dailyY = pad + stripH + m.md
+                local dailyH = height - pad * 2 - stripH - m.md
+                drawDaily(rightX, dailyY, rightW, dailyH, model, colors, m,
+                    night, plan.dailyBar,
+                    codes.dailyRowCount(dailyH, m.row, m.scale, #model.daily))
+            elseif plan.showDaily then
+                local dailyH = height - pad * 2
+                drawDaily(rightX, pad, rightW, dailyH, model, colors, m,
+                    night, plan.dailyBar,
+                    codes.dailyRowCount(dailyH, m.row, m.scale, #model.daily))
+            elseif plan.showHourly then
                 drawHourlyStrip(rightX, pad, rightW, height - pad * 2, model,
-                    colors, m, night)
+                    colors, m, night, plan)
             end
         end
         return
     end
 
     -- Compact and standard: hero on top, secondary content below.
-    local heroH = math.max(m.row * 2.3,
-        math.min(height * 0.46, m.row * 4.4))
-    if isTall then
-        drawHero(pad, pad, width - pad * 2, heroH, model, colors, m,
-            "stacked")
-    else
-        drawHero(pad, pad, width - pad * 2, heroH, model, colors, m, "row")
-    end
-    local cursorY = pad + heroH
-    local availH = height - cursorY - pad
+    drawHero(pad, pad, innerW, plan.heroHeight, model, colors, m,
+        plan.heroMode == "stacked" and "stacked" or "row", plan)
+    local cursorY = pad + plan.heroHeight
 
-    if availH < m.row * 1.2 then return end
-    -- Breathing gap between the hero text block and the hourly strip.
-    local stripY = cursorY + m.sm
-    local stripH = m.row * 2.3
-    if #model.hourly > 0 and availH >= stripH + m.sm then
-        drawHourlyStrip(pad, stripY, width - pad * 2, stripH, model, colors,
-            m, night)
-        cursorY = stripY + stripH
-        availH = height - cursorY - pad
+    if plan.showHourly then
+        -- Breathing gap between the hero text block and the hourly strip.
+        local stripY = cursorY + m.sm
+        drawHourlyStrip(pad, stripY, innerW, plan.hourlyHeight, model,
+            colors, m, night, plan)
+        cursorY = stripY + plan.hourlyHeight
     end
-    if #model.daily > 0 and availH >= m.row * 1.1 then
-        drawDaily(pad, cursorY + m.xs, width - pad * 2,
-            availH - m.xs, model, colors, m, night,
-            not isTall and width >= 250 * m.scale)
+    if plan.showDaily then
+        local dailyH = height - cursorY - pad - m.xs
+        if dailyH > 0 then
+            drawDaily(pad, cursorY + m.xs, innerW, dailyH, model, colors, m,
+                night, plan.dailyBar, plan.dailyRows)
+        end
     end
 end
 

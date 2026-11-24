@@ -122,6 +122,113 @@ return {
             "unknown failure falls back to network copy")
         return true
     end,
+    ["plans content for every supported widget size"] = function()
+        -- Real geometry from snowwidget preview: 2x2 is 192x240 content units,
+        -- 3x2 is 292x240, 4x3 is 392x364, 8x3 is 792x364. Row unit is 28 at
+        -- two rows and 34.3 at three rows.
+        local function plan(width, height, row, extras)
+            local input = { width = width, height = height, row = row,
+                scale = row / 28, hourlyCount = 8, dailyCount = 7 }
+            for key, value in pairs(extras or {}) do input[key] = value end
+            return codes.contentPlan(input)
+        end
+
+        -- 2x2: tall and narrow, so a stacked hero; only one daily row.
+        local small = plan(168, 216, 28)
+        assert(small.heroMode == "stacked", "2x2 uses the stacked hero")
+        assert(small.dailyRows == 1, "2x2 keeps exactly one daily row")
+        assert(small.showHourly and small.hourlyCells >= 1, "2x2 keeps hours")
+        assert(small.dailyBar == false, "2x2 drops the range bar")
+        -- 2x2 keeps at most two parts, and the stacked hero drops the line
+        -- entirely when the measured block does not fit.
+        assert(small.detailParts <= 2, "2x2 caps the detail line")
+
+        -- 3x2: the reported crowded case. Landscape-ish, so the row hero.
+        local medium = plan(268, 216, 28)
+        assert(medium.heroMode == "row", "3x2 uses the row hero")
+        assert(medium.showHourly, "3x2 keeps the hourly strip")
+        assert(medium.showDaily, "3x2 keeps at least one daily row")
+        assert(medium.detailParts <= 2, "3x2 caps the detail line")
+        -- The strip must reserve its precipitation row when one is drawn, or
+        -- the percentages render below the strip and bleed into the days.
+        local withPop = plan(268, 216, 28, { hasPop = true })
+        assert(withPop.hourlyPop, "3x2 shows precipitation with room for it")
+        assert(withPop.hourlyHeight > medium.hourlyHeight,
+            "reserving the precipitation row makes the strip taller")
+
+        -- 4x3: the default size keeps detail and the range bar.
+        local standard = plan(368, 340, 34.3)
+        assert(standard.heroMode == "row", "4x3 uses the row hero")
+        assert(standard.detailParts == 3, "4x3 keeps the full detail line")
+        assert(standard.dailyBar, "4x3 keeps the range bar")
+        assert(standard.dailyRows >= 2, "4x3 keeps multiple daily rows")
+        assert(small.detailParts < standard.detailParts,
+            "2x2 shows less detail than the default size")
+        assert(small.dailyRows <= standard.dailyRows,
+            "2x2 shows no more days than the default size")
+
+        -- 8x3: wide, hero beside the lists.
+        local wide = plan(768, 340, 34.3)
+        assert(wide.heroMode == "wide", "8x3 uses the side-by-side hero")
+        assert(wide.hourlyCells >= 6, "8x3 shows many hourly cells")
+        return true
+    end,
+    ["drops the precipitation row before letting the strip overflow"] = function()
+        -- A strip that cannot afford both the glyphs and the percentage line
+        -- must sacrifice the percentage, never draw outside its box.
+        local tight = codes.contentPlan({
+            width = 292, height = 150, row = 28, scale = 1,
+            hourlyCount = 8, dailyCount = 7, hasPop = true,
+        })
+        if tight.showHourly and tight.hourlyPop then
+            assert(tight.hourlyHeight >= 28 * 2.3,
+                "a pop-bearing strip must reserve the extra row")
+        end
+        -- When even the plain strip does not fit, hours are dropped instead.
+        local tiny = codes.contentPlan({
+            width = 292, height = 60, row = 28, scale = 1,
+            hourlyCount = 8, dailyCount = 7, hasPop = true,
+        })
+        assert(tiny.showHourly == false or tiny.hourlyPop == false,
+            "a short surface never keeps an unaffordable pop row")
+        return true
+    end,
+    ["degrades detail and daily rows before dropping the core facts"] = function()
+        -- The hero (icon, temperature, condition, city) is never dropped at
+        -- any size, and at least one daily row survives whenever data exists.
+        for _, box in ipairs({
+            { 168, 216, 28 }, { 268, 216, 28 }, { 368, 340, 34.3 },
+            { 768, 340, 34.3 }, { 268, 340, 34.3 }, { 168, 340, 34.3 },
+        }) do
+            local result = codes.contentPlan({
+                width = box[1], height = box[2], row = box[3],
+                scale = box[3] / 28, hourlyCount = 8, dailyCount = 7,
+                hasPop = true,
+            })
+            assert(result.heroMode ~= nil, "every size keeps a hero")
+            assert(result.showDaily and result.dailyRows >= 1,
+                "every size keeps at least one daily row")
+        end
+        -- Degenerate input must not crash or claim content.
+        local zero = codes.contentPlan({
+            width = 0, height = 0, row = 28, scale = 1,
+            hourlyCount = 8, dailyCount = 7,
+        })
+        assert(zero.hourlyCells == 0 and zero.dailyRows == 0,
+            "a zero-size surface plans nothing")
+        return true
+    end,
+    ["counts daily rows from the box they actually occupy"] = function()
+        -- The wide arrangement puts the daily list beside the hero, so its
+        -- row count comes from its own box, not the hero-shortened remainder.
+        local rows = codes.dailyRowCount(300, 34.3, 1.2, 7)
+        assert(rows >= 4, "a 300-unit tall list fits several rows")
+        assert(codes.dailyRowCount(10, 34.3, 1.2, 7) == 0,
+            "a sliver fits no row")
+        assert(codes.dailyRowCount(300, 34.3, 1.2, 3) == 3,
+            "the available-day count caps the rows")
+        return true
+    end,
     ["parses manual coordinate pairs"] = function()
         local lat, lon = codes.parseCoords("26.43,106.67")
         assert(lat == 26.43 and lon == 106.67, "plain pair")

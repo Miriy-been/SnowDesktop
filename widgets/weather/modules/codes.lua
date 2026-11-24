@@ -240,6 +240,183 @@ function codes.failureTextKeys(failure)
         "lua_widget.weather.settings_hint"
 end
 
+--- Layout thresholds shared by contentPlan and the renderer.
+-- Kept here so the plan and the drawing code cannot drift apart.
+codes.LAYOUT = {
+    -- Hourly cells never get narrower than this many row units.
+    minHourlyCellUnits = 44,
+    maxHourlyCells = 8,
+    -- A daily row below this many row units is unreadable; drop days instead.
+    minDailyRowUnits = 0.82,
+    -- The daily range bar needs this much width in row units.
+    dailyBarWidthUnits = 250,
+    -- Hero block never takes more than this share of the surface height.
+    heroMaxHeightFraction = 0.46,
+    -- After the fix below, the hero reserves a little less on short surfaces
+    -- so a daily row always survives.
+    heroShortHeightFraction = 0.40,
+    -- A surface is "short" below this many row units of height.
+    shortestSurfaceRows = 3.2,
+    -- Detail line tiers by height: three parts need a roomy surface, two a
+    -- moderate one, one a tight one; below that nothing fits.
+    tallSurfaceRows = 8.5,
+    tightSurfaceRows = 6.0,
+}
+
+--- How many daily rows fit in `height` at a readable size.
+-- Shared by the wide arrangement (where the daily list sits beside the hero
+-- and so ignores the hero height) and by the stacked/row arrangements.
+function codes.dailyRowCount(height, row, scale, available)
+    local L = codes.LAYOUT
+    local usable = tonumber(height) or 0
+    if usable <= 0 then return 0 end
+    local unit = tonumber(row) or 28
+    local s = tonumber(scale) or 1
+    local minRowH = math.max(unit * L.minDailyRowUnits, 16 * s)
+    local count = math.floor(usable / minRowH)
+    if count < 0 then count = 0 end
+    local limit = math.max(0, math.floor(tonumber(available) or 0))
+    return math.min(count, limit, 7)
+end
+
+--- Decide what a given surface can show, and in what order things are
+-- dropped. Pure arithmetic on measured inputs so it can be unit tested
+-- without a draw context.
+--
+-- Everything below assumes the caller measured real fonts and glyphs; the
+-- returned numbers are counts and choices, never pixel positions.
+--
+-- input fields:
+--   width, height   content box in content units
+--   row             semantic row unit (ui.metrics().layoutRowHeight)
+--   scale           component scale (row / 28 on the reference size)
+--   hourlyCount     hours available from the data model
+--   dailyCount      days available from the data model
+--   horizontalPad   total horizontal padding already removed (unused; kept
+--                   for callers that pass it)
+--   hasPop          whether any visible hour carries a >=30% precipitation
+--                   probability, so the strip must reserve room for it
+function codes.contentPlan(input)
+    local width = tonumber(input.width) or 0
+    local height = tonumber(input.height) or 0
+    local row = tonumber(input.row) or 28
+    local scale = tonumber(input.scale) or 1
+    if width <= 0 or height <= 0 or row <= 0 or scale <= 0 then
+        return {
+            heroMode = "row", detailParts = 0, hourlyCells = 0,
+            hourlyPop = false, dailyRows = 0, dailyBar = false,
+            showHourly = false, showDaily = false,
+        }
+    end
+
+    local L = codes.LAYOUT
+    local ratio = width / height
+    local rowsOfHeight = height / row
+    local hourlyCount = math.max(0, math.floor(tonumber(input.hourlyCount) or 0))
+    local dailyCount = math.max(0, math.floor(tonumber(input.dailyCount) or 0))
+    local hasPop = input.hasPop and true or false
+
+    -- Which hero arrangement fits: a wide side-by-side hero, a tall stacked
+    -- one, or the ordinary row layout.
+    local heroMode
+    if ratio >= 1.95 then
+        heroMode = "wide"
+    elseif ratio < 0.95 then
+        heroMode = "stacked"
+    else
+        heroMode = "row"
+    end
+
+    -- Hourly cells: the width decides how many fit at a readable size.
+    local hourlyCells = 0
+    if hourlyCount > 0 and width > 0 then
+        hourlyCells = math.floor(width / (L.minHourlyCellUnits * scale))
+        hourlyCells = math.max(0, math.min(hourlyCells, hourlyCount,
+            L.maxHourlyCells))
+    end
+
+    -- Vertical budget for everything under the hero.
+    local heroFraction = rowsOfHeight < L.shortestSurfaceRows
+        and L.heroShortHeightFraction or L.heroMaxHeightFraction
+    local heroH = math.max(row * 2.3, math.min(height * heroFraction, row * 4.4))
+    -- The hero may never leave less than one readable daily row behind.
+    local minDaily = math.max(row * L.minDailyRowUnits, 16 * scale)
+    if height - heroH < minDaily then
+        heroH = math.max(0, height - minDaily)
+    end
+    local availH = height - heroH
+
+    -- Detail line: feels-like first, then humidity, then wind. Width decides
+    -- how many fit on one line; height decides how many may be shown at all,
+    -- because on a short surface a three-part line sits right on top of the
+    -- hourly labels underneath it.
+    local detailByWidth = 0
+    if width >= 200 * scale then
+        detailByWidth = 3
+    elseif width >= 150 * scale then
+        detailByWidth = 2
+    elseif width >= 90 * scale then
+        detailByWidth = 1
+    end
+    local detailByHeight = 0
+    if rowsOfHeight >= L.tallSurfaceRows then
+        detailByHeight = 3
+    elseif rowsOfHeight >= L.tightSurfaceRows then
+        detailByHeight = 2
+    elseif rowsOfHeight >= 2.2 then
+        detailByHeight = 1
+    end
+    local detailParts = math.min(detailByWidth, detailByHeight)
+
+    -- Hourly strip: reserved height grows when the precipitation row is
+    -- actually drawn, which is what used to overflow into the daily area.
+    local stripH = row * 2.3
+    local stripHWithPop = stripH + row * 0.55
+    local hourlyPop = hasPop
+    local showHourly = false
+    if hourlyCells > 0 then
+        if availH >= stripHWithPop then
+            showHourly = true
+            availH = availH - stripHWithPop
+        elseif availH >= stripH then
+            showHourly = true
+            hourlyPop = false
+            availH = availH - stripH
+        else
+            hourlyCells = 0
+        end
+    end
+
+    -- Daily list: as many rows as fit at a readable height, at least one.
+    local dailyRows = 0
+    local showDaily = false
+    if dailyCount > 0 then
+        dailyRows = codes.dailyRowCount(availH, row, scale, dailyCount)
+        if dailyRows > 0 then
+            showDaily = true
+        end
+    end
+
+    -- The range bar is decoration: only when there is width to spare and a
+    -- row is not squeezed.
+    local dailyBar = dailyRows > 0 and width >= L.dailyBarWidthUnits * scale
+        and height >= row * L.shortestSurfaceRows
+
+    return {
+        heroMode = heroMode,
+        heroHeight = heroH,
+        detailParts = detailParts,
+        hourlyCells = hourlyCells,
+        hourlyPop = hourlyPop,
+        hourlyHeight = showHourly and (hourlyPop and stripHWithPop or stripH) or 0,
+        showHourly = showHourly,
+        dailyRows = dailyRows,
+        showDaily = showDaily,
+        dailyBar = dailyBar,
+        availBottom = availH,
+    }
+end
+
 --- Weekday index from an ISO date string "YYYY-MM-DD". 0 = Sunday .. 6 =
 -- Saturday, via Zeller's congruence. Returns nil for malformed input.
 function codes.weekdayFromISO(date)
