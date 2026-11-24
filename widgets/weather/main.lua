@@ -49,7 +49,6 @@ local function componentMetrics()
         md = 12 * scale,
         lg = 16 * scale,
         caption = 10 * scale,
-        hourLabel = 11.5 * scale,
         small = 11 * scale,
         body = 12 * scale,
         title = 14 * scale,
@@ -62,19 +61,6 @@ local function config()
         location = tostring(storage.get("location") or ""),
         interval = math.max(600, math.min(21600, interval)),
     }
-end
-
---- Blend two packed RGB colours; t is clamped to 0..1.
-local function blendColor(from, to, t)
-    local ratio = math.max(0, math.min(1, tonumber(t) or 0))
-    local function channel(color, shift)
-        return math.floor(color / (2 ^ shift)) % 256
-    end
-    local red = channel(from, 16) + (channel(to, 16) - channel(from, 16)) * ratio
-    local green = channel(from, 8) + (channel(to, 8) - channel(from, 8)) * ratio
-    local blue = channel(from, 0) + (channel(to, 0) - channel(from, 0)) * ratio
-    return math.floor(red + 0.5) * 65536 + math.floor(green + 0.5) * 256
-        + math.floor(blue + 0.5)
 end
 
 local function palette(context)
@@ -620,36 +606,6 @@ local function fitDetails(parts, font, maxWidth)
     return parts[1] or ""
 end
 
---- Largest temperature size whose measured text still fits `maxHeight`.
--- Measured line height is not a fixed multiple of the font size, so guessing
--- a ratio either overflowed or needlessly dropped the detail line. Two
--- passes are enough because glyph height scales close to linearly.
---- Measurement tolerance. The fit loops solve against the measured height, so
--- a block that fits exactly lands within a rounding error of the limit.
--- Comparing with `>` alone dropped optional content that had, in fact, just
--- fit. Any surface smaller than this is genuinely over budget.
-local FIT_EPSILON = 0.5
-
-local function fitTempFont(text, font, maxHeight, floorFont)
-    local measured = draw.measureText(text, font, 0, false)
-    local limit = math.max(1, maxHeight or 0)
-    if measured.height <= limit then return font, measured end
-    local scaled = font * (limit / math.max(measured.height, 1))
-    scaled = math.max(floorFont or font * 0.4, scaled)
-    for _ = 1, 2 do
-        local again = draw.measureText(text, scaled, 0, false)
-        if again.height <= limit then return scaled, again end
-        scaled = math.max(floorFont or scaled * 0.4,
-            scaled * (limit / math.max(again.height, 1)))
-    end
-    return scaled, draw.measureText(text, scaled, 0, false)
-end
-
--- Share of a hero's flexible height that the number keeps when the icon and
--- the number share one column. The number must dominate, but the icon still
--- has to read as weather rather than a dot.
-local HERO_NUMBER_SHARE = 0.64
-
 local function drawHero(x, y, w, h, model, colors, m, mode, plan)
     local now = model.now
     if not now then return end
@@ -659,50 +615,27 @@ local function drawHero(x, y, w, h, model, colors, m, mode, plan)
     if model.city ~= "" then
         condition = condition .. " · " .. model.city
     end
-    local condM = draw.measureText(condition, m.title, 0, false)
-    local tempText = formatTemp(now.temp)
-    local floorFont = 12 * m.scale
-
     if mode == "stacked" then
         local details = fitDetails(
             detailParts(model, plan and plan.detailParts), m.caption,
             math.max(20, w - m.sm))
+        local iconS = math.min(w * 0.50, h * 0.34)
+        local tempFont = math.min(w * 0.26, h * 0.24)
+        local tempText = formatTemp(now.temp)
+        local tempM = draw.measureText(tempText, tempFont, 0, false)
+        local condM = draw.measureText(condition, m.title, 0, false)
         local detailM = details ~= ""
             and draw.measureText(details, m.caption, 0, false) or nil
-        local baseFont = codes.heroTempFont(w, h, w, m.scale)
-        local iconBase = math.min(w * 0.50, h * 0.34)
-
-        -- The icon, number, condition and detail line share one vertical
-        -- budget. Split it explicitly: the gaps and the text lines are fixed,
-        -- and the flexible remainder is divided between the icon and the
-        -- number by a fixed share. Shrinking both by one factor ignored that
-        -- the gaps do not scale, which left the block overflowing on 2x2.
-        local function solveStacked(withDetail)
-            local detailH = withDetail and detailM
-                and (m.xs + detailM.height) or 0
-            local fixed = m.sm + m.xs + condM.height + detailH
-            local flexibleH = math.max(0, h - fixed)
-            local iconH = math.min(iconBase, flexibleH * (1 - HERO_NUMBER_SHARE))
-            local numberRoom = math.max(0, flexibleH - iconH)
-            local font, meas = fitTempFont(tempText, baseFont, numberRoom,
-                floorFont)
-            local total = iconH + m.sm + meas.height + m.xs + condM.height
-                + detailH
-            return font, meas, iconH, total
-        end
-
-        local font, tempM, iconS, stackH = solveStacked(true)
-        if detailM and stackH > h + FIT_EPSILON then
-            -- The detail line is optional; dropping it returns its height to
-            -- the number and the icon instead of losing both.
+        local stackH = iconS + m.sm + tempM.height + m.xs + condM.height
+        if detailM and stackH + m.xs + detailM.height <= h then
+            stackH = stackH + m.xs + detailM.height
+        else
             detailM = nil
-            details = ""
-            font, tempM, iconS, stackH = solveStacked(false)
         end
         local cursor = y + math.max(0, (h - stackH) / 2)
         drawWeatherGlyph(kind, x + w / 2, cursor + iconS / 2, iconS, colors)
         cursor = cursor + iconS + m.sm
-        drawCenteredText(x + w / 2, cursor, tempText, font,
+        drawCenteredText(x + w / 2, cursor, tempText, tempFont,
             colors.primary, w, true)
         cursor = cursor + tempM.height + m.xs
         drawCenteredText(x + w / 2, cursor, condition, m.title,
@@ -712,51 +645,40 @@ local function drawHero(x, y, w, h, model, colors, m, mode, plan)
             drawCenteredText(x + w / 2, cursor, details, m.caption,
                 colors.tertiary, w)
         end
-        return
-    end
-
-    -- Slightly smaller icon and a narrower right gutter, so the glyph group
-    -- and the text block read as one cluster instead of two elements pinned
-    -- to opposite corners of a wide, empty hero.
-    local iconS = math.min(h * 0.78, w * 0.26)
-    drawWeatherGlyph(kind, x + w - iconS / 2, y + h * 0.52, iconS, colors)
-    local textW = w - iconS - m.sm * 2
-    local details = fitDetails(
-        detailParts(model, plan and plan.detailParts), m.caption,
-        math.max(20, textW))
-    local detailM = details ~= ""
-        and draw.measureText(details, m.caption, 0, false) or nil
-    local baseFont = codes.heroTempFont(w, h, textW, m.scale)
-
-    -- The icon sits beside this text block, so only the number, condition and
-    -- detail line compete for height. Same rule as the stacked hero: keep the
-    -- detail line only if the block fits with it, otherwise drop it and let
-    -- the number use the freed height.
-    local function solveRow(withDetail)
-        local detailH = withDetail and detailM
-            and (m.xs + detailM.height) or 0
-        local font, meas = fitTempFont(tempText, baseFont,
-            math.max(0, h - condM.height - detailH - m.xs), floorFont)
-        local total = meas.height + m.xs + condM.height + detailH
-        return font, meas, total
-    end
-
-    local tempFont, tempM, stackH = solveRow(true)
-    if detailM and stackH > h + FIT_EPSILON then
-        detailM = nil
-        details = ""
-        tempFont, tempM, stackH = solveRow(false)
-    end
-    local cursor = y + math.max(0, (h - stackH) / 2)
-    draw.text(x, cursor, tempText, tempFont, colors.primary, textW,
-        false, true)
-    cursor = cursor + tempM.height + m.xs
-    draw.text(x, cursor, condition, m.title, colors.secondary, textW,
-        false, true)
-    cursor = cursor + condM.height + m.xs
-    if detailM then
-        draw.text(x, cursor, details, m.caption, colors.tertiary, textW,
+    else
+        local iconS = math.min(h * 0.84, w * 0.32)
+        drawWeatherGlyph(kind, x + w - iconS / 2, y + h * 0.52, iconS, colors)
+        local textW = w - iconS - m.sm * 2
+        local details = fitDetails(
+            detailParts(model, plan and plan.detailParts), m.caption,
+            math.max(20, textW))
+        local tempFont = math.min(h * 0.54, textW * 0.34)
+        local tempText = formatTemp(now.temp)
+        local tempM = draw.measureText(tempText, tempFont, 0, false)
+        local condM = draw.measureText(condition, m.title, 0, false)
+        local detailM = details ~= ""
+            and draw.measureText(details, m.caption, 0, false) or nil
+        local stackH = tempM.height + m.xs + condM.height
+        -- Same rule as the stacked hero: the detail line is optional, so drop
+        -- it rather than letting the block exceed its own box and overlap the
+        -- hourly labels below. Before this check a short surface pushed the
+        -- detail text straight onto "Now / 18:00".
+        if detailM and stackH + m.xs + detailM.height > h then
+            detailM = nil
+            details = ""
+        end
+        if detailM then stackH = stackH + m.xs + detailM.height end
+        local cursor = y + math.max(0, (h - stackH) / 2)
+        draw.text(x, cursor, tempText, tempFont, colors.primary, textW,
             false, true)
+        cursor = cursor + tempM.height + m.xs
+        draw.text(x, cursor, condition, m.title, colors.secondary, textW,
+            false, true)
+        cursor = cursor + condM.height + m.xs
+        if detailM then
+            draw.text(x, cursor, details, m.caption, colors.tertiary, textW,
+                false, true)
+        end
     end
 end
 
@@ -770,9 +692,7 @@ local function drawHourlyStrip(x, y, w, h, model, colors, m, night, plan)
         count = math.max(1, math.min(count, plan.hourlyCells))
     end
     local cellW = w / count
-    -- The hour labels were the smallest text on the widget while carrying
-    -- three kinds of information (hour, glyph, temperature).
-    local labelFont = m.hourLabel
+    local labelFont = m.caption
     local tempFont = m.small
     local labelH = draw.measureText("00", labelFont, 0, false).height
     local tempH = draw.measureText("00°", tempFont, 0, false).height
@@ -898,17 +818,9 @@ local function drawDaily(x, y, w, h, model, colors, m, night, withBar,
                 local barEnd = trackStart + barW * math.max(0,
                     math.min(1, (high - weekMin) / (weekMax - weekMin)))
                 if barEnd > barStart then
-                    -- Colour the segment by the temperatures it actually
-                    -- spans, so a cold day and a hot day no longer share one
-                    -- identical cool-to-warm ramp.
-                    local span = weekMax - weekMin
-                    local fromTone = blendColor(colors.cool, colors.warm,
-                        (low - weekMin) / span)
-                    local toTone = blendColor(colors.cool, colors.warm,
-                        (high - weekMin) / span)
                     draw.gradientRect(barStart,
                         midY - 1.5 * m.scale, barEnd - barStart,
-                        3 * m.scale, fromTone, toTone,
+                        3 * m.scale, colors.cool, colors.warm,
                         "horizontal", 1.5 * m.scale, 0.85)
                 end
             end

@@ -253,28 +253,6 @@ return {
             "a non-wide plan reports no columns")
         return true
     end,
-    ["sizes the hero temperature from its own box, not the arrangement"] = function()
-        -- One rule for row, stacked and wide heroes. Before this, a 2x3
-        -- temperature (36px) was less than half a 4x3 one (77px) even though
-        -- both heroes are the same height, and a short 3x2 (54px) was larger.
-        local twoByThree = codes.heroTempFont(164, 150.9, 164, 34.3 / 28)
-        local fourByThree = codes.heroTempFont(364, 150.9, 226, 34.3 / 28)
-        assert(twoByThree > 0 and fourByThree > 0, "both sizes render")
-        -- Equal box height must not mean wildly different number sizes.
-        local stacked = codes.heroTempFont(168, 150.9, 168, 1)
-        local row = codes.heroTempFont(364, 150.9, 226, 1)
-        assert(row / stacked < 2.0,
-            "the same hero height keeps the numbers comparable")
-
-        -- A narrow room caps the size before the glyphs overflow.
-        local cramped = codes.heroTempFont(168, 150.9, 40, 1)
-        assert(cramped < codes.heroTempFont(168, 150.9, 168, 1),
-            "a narrow text column caps the number size")
-        -- Degenerate boxes stay sane instead of returning zero or infinity.
-        assert(codes.heroTempFont(0, 0, 0, 1) > 0, "zero box stays positive")
-        assert(codes.heroTempFont(50, 50, 50, 1) >= 12, "tiny box keeps a floor")
-        return true
-    end,
     ["counts daily rows from the box they actually occupy"] = function()
         -- The wide arrangement puts the daily list beside the hero, so its
         -- row count comes from its own box, not the hero-shortened remainder.

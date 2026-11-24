@@ -264,8 +264,6 @@ codes.LAYOUT = {
     -- A right column narrower than this cannot show a readable daily row.
     minRightColumnWidthUnits = 150,
     -- Hero block never takes more than this share of the surface height.
-    -- It must stay large enough to hold the icon, number, condition and a
-    -- three-part detail line; shrinking it below this drops content.
     heroMaxHeightFraction = 0.46,
     -- After the fix below, the hero reserves a little less on short surfaces
     -- so a daily row always survives.
@@ -277,31 +275,6 @@ codes.LAYOUT = {
     tallSurfaceRows = 8.5,
     tightSurfaceRows = 6.0,
 }
-
---- Temperature font size inside a hero box.
---
--- One rule for the row, stacked and wide arrangements, so a hero box of a
--- given shape always renders the same number size. Previously each
--- arrangement had its own formula, which made a 2x3 temperature (36px) less
--- than half of a 4x3 one (77px) even though both heroes are the same height.
---
--- The short side keeps the number proportionate to its box, and `roomWidth`
--- is the horizontal space the glyphs actually get. This is the size before
--- the caller accounts for the lines sharing the hero: measured text height
--- cannot be predicted from the font size, so the renderer shrinks from here.
-function codes.heroTempFont(heroWidth, heroHeight, roomWidth, scale)
-    local s = tonumber(scale) or 1
-    local boxW = tonumber(heroWidth) or 0
-    local boxH = tonumber(heroHeight) or 0
-    local short = math.min(boxW, boxH)
-    if short <= 0 then return 12 * s end
-    -- "28°" is roughly 1.75x the font size wide, so this share fits the
-    -- number with its degree sign and leaves it dominating the hero. Being a
-    -- share of the box, every arrangement scales identically instead of each
-    -- carrying its own formula.
-    local widthRoom = tonumber(roomWidth) or short
-    return math.max(12 * s, math.min(short, widthRoom) * 0.52)
-end
 
 --- How many daily rows fit in `height` at a readable size.
 -- Shared by the wide arrangement (where the daily list sits beside the hero
