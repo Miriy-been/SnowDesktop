@@ -382,6 +382,55 @@ void TestMediaControlsArtwork(const fs::path& repository)
         "media controls must not retain title-based app search or discovery permission");
 }
 
+void TestMemoryDeckModesAndPersistence(const fs::path& repository)
+{
+    const fs::path directory = repository / "widgets" / "memory-deck";
+    const std::string source = ReadFile(directory / "main.lua");
+    const std::string manifest = ReadFile(directory / "widget.json");
+
+    Check(source.find("local function render(") != std::string::npos &&
+            source.find("local function view(") == std::string::npos,
+        "memory-deck must use one immediate render callback, not a view tree");
+
+    const std::string_view render = Section(source,
+        "local function render(", "\nlocal function handleAction(");
+
+    Check(render.find("storage.set(") == std::string::npos &&
+            render.find("storage.remove(") == std::string::npos &&
+            render.find("storage.transaction(") == std::string::npos,
+        "memory-deck render must not write persistent storage");
+
+    for (const std::string_view mode : {
+        "memorize", "daily", "note", "todo" })
+    {
+        Check(source.find("\"" + std::string(mode) + "\"") !=
+                std::string::npos,
+            "memory-deck must expose every documented mode");
+    }
+    for (const std::string_view key : {
+        "\"cards\"", "\"todos\"", "\"note\"", "\"deck.history\"",
+        "\"daily.history\"", "\"daily.message\"" })
+    {
+        Check(source.find(key) != std::string::npos,
+            "memory-deck must persist its mode data");
+    }
+
+    Check(source.find("secretRef = cfg.apiKey") != std::string::npos &&
+            source.find("token") == std::string::npos,
+        "memory-deck must send the API key only as a host secret reference");
+    Check(source.find("key = \"apiKey\"") != std::string::npos &&
+            source.find("type = \"password\"") != std::string::npos &&
+            manifest.find("\"settings.secretReference\"") !=
+                std::string::npos,
+        "memory-deck must declare the API key as a host password setting");
+    Check(manifest.find("\"network.internet\"") != std::string::npos &&
+            manifest.find("\"networkDomains\"") == std::string::npos,
+        "memory-deck reads a user-configured endpoint, so it must not pin domains");
+    Check(source.find("schedule.at(") != std::string::npos &&
+            manifest.find("\"schedule.absolute\"") != std::string::npos,
+        "memory-deck refresh must use the absolute schedule API");
+}
+
 void TestV2OnlyWidgetActivation(const fs::path& repository)
 {
     const std::string source = ReadFile(
@@ -542,8 +591,8 @@ void TestAudioAnalysisSubscriptionOptions(const fs::path& repository)
 
 void TestBuiltinWidgetForegroundThemes(const fs::path& repository)
 {
-    static constexpr std::array<std::string_view, 10> packages = {
-        "agenda", "digital-clock", "media-controls",
+    static constexpr std::array<std::string_view, 11> packages = {
+        "agenda", "digital-clock", "media-controls", "memory-deck",
         "month-calendar", "pomodoro", "quick-launcher", "reminders",
         "rss-reader", "sticky-note", "system-monitor"
     };
@@ -590,10 +639,11 @@ void TestBuiltinWidgetForegroundThemes(const fs::path& repository)
 
 void TestAllBuiltinWidgetsUseV2(const fs::path& repository)
 {
-    static constexpr std::array<std::string_view, 12> packages = {
+    static constexpr std::array<std::string_view, 13> packages = {
         "agenda", "analog-clock", "digital-clock", "media-controls",
-        "month-calendar", "pomodoro", "quick-launcher", "reminders",
-        "rss-reader", "sticky-note", "system-monitor", "weather"
+        "memory-deck", "month-calendar", "pomodoro", "quick-launcher",
+        "reminders", "rss-reader", "sticky-note", "system-monitor",
+        "weather"
     };
     const fs::path widgets = repository / "widgets";
     std::size_t discovered = 0;
@@ -645,6 +695,7 @@ int main(int argc, char** argv)
     TestV2OnlyWidgetActivation(fs::path(argv[1]));
     TestPackageResourceRenderPurity(fs::path(argv[1]));
     TestAudioAnalysisSubscriptionOptions(fs::path(argv[1]));
+    TestMemoryDeckModesAndPersistence(fs::path(argv[1]));
     TestBuiltinWidgetForegroundThemes(fs::path(argv[1]));
     TestAllBuiltinWidgetsUseV2(fs::path(argv[1]));
     std::cout << "Built-in widget source contract tests passed\n";
