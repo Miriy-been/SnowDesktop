@@ -67,7 +67,11 @@
       "lua_widget.weather.preview_wide": "横向全览",
       "lua_widget.weather.preview_wide_hint": "24 小时趋势与 7 天预报并列",
       "lua_widget.weather.location_not_found": "找不到这个地名",
-      "lua_widget.weather.location_hint": "请检查城市名称，或直接填写坐标"
+      "lua_widget.weather.location_hint": "请检查城市名称，或直接填写坐标",
+      "lua_widget.weather.settings_show_feels_like": "显示体感温度",
+      "lua_widget.weather.settings_show_detail_desc": "关闭后不再显示该项；尺寸过小时也会自动省略",
+      "lua_widget.weather.settings_show_humidity": "显示湿度",
+      "lua_widget.weather.settings_show_wind": "显示风速风向"
     },
     "en-US": {
       "lua_widget.weather.name": "Weather",
@@ -121,7 +125,11 @@
       "lua_widget.weather.preview_wide": "Wide",
       "lua_widget.weather.preview_wide_hint": "Hourly trend and the 7-day forecast side by side.",
       "lua_widget.weather.location_not_found": "Location not found",
-      "lua_widget.weather.location_hint": "Check the city name or enter coordinates"
+      "lua_widget.weather.location_hint": "Check the city name or enter coordinates",
+      "lua_widget.weather.settings_show_feels_like": "Show Feels-Like Temperature",
+      "lua_widget.weather.settings_show_detail_desc": "Hidden when off; also omitted automatically when the card is too small",
+      "lua_widget.weather.settings_show_humidity": "Show Humidity",
+      "lua_widget.weather.settings_show_wind": "Show Wind"
     },
     "zh-TW": {
       "lua_widget.weather.name": "天氣",
@@ -175,7 +183,11 @@
       "lua_widget.weather.preview_wide": "橫向全覽",
       "lua_widget.weather.preview_wide_hint": "24 小時趨勢與 7 天預報並列",
       "lua_widget.weather.location_not_found": "找不到這個地名",
-      "lua_widget.weather.location_hint": "請檢查城市名稱，或直接填寫座標"
+      "lua_widget.weather.location_hint": "請檢查城市名稱，或直接填寫座標",
+      "lua_widget.weather.settings_show_feels_like": "顯示體感溫度",
+      "lua_widget.weather.settings_show_detail_desc": "關閉後不再顯示該項；尺寸過小時也會自動省略",
+      "lua_widget.weather.settings_show_humidity": "顯示濕度",
+      "lua_widget.weather.settings_show_wind": "顯示風速風向"
     },
     "ja-JP": {
       "lua_widget.weather.name": "天気",
@@ -229,7 +241,11 @@
       "lua_widget.weather.preview_wide": "ワイド",
       "lua_widget.weather.preview_wide_hint": "24 時間の推移と 7 日間予報を並べて表示",
       "lua_widget.weather.location_not_found": "地名が見つかりません",
-      "lua_widget.weather.location_hint": "都市名を確認するか、座標を入力してください"
+      "lua_widget.weather.location_hint": "都市名を確認するか、座標を入力してください",
+      "lua_widget.weather.settings_show_feels_like": "体感温度を表示",
+      "lua_widget.weather.settings_show_detail_desc": "オフにすると非表示。カードが小さい場合も自動的に省略されます",
+      "lua_widget.weather.settings_show_humidity": "湿度を表示",
+      "lua_widget.weather.settings_show_wind": "風向・風速を表示"
     },
     "ko-KR": {
       "lua_widget.weather.name": "날씨",
@@ -283,7 +299,11 @@
       "lua_widget.weather.preview_wide": "넓게",
       "lua_widget.weather.preview_wide_hint": "24시간 추이와 7일 예보를 나란히 표시",
       "lua_widget.weather.location_not_found": "지명을 찾을 수 없음",
-      "lua_widget.weather.location_hint": "도시 이름을 확인하거나 좌표를 입력하세요"
+      "lua_widget.weather.location_hint": "도시 이름을 확인하거나 좌표를 입력하세요",
+      "lua_widget.weather.settings_show_feels_like": "체감 온도 표시",
+      "lua_widget.weather.settings_show_detail_desc": "끄면 표시되지 않으며, 카드가 작으면 자동으로 생략됩니다",
+      "lua_widget.weather.settings_show_humidity": "습도 표시",
+      "lua_widget.weather.settings_show_wind": "풍향·풍속 표시"
     },
     "de-DE": {
       "lua_widget.weather.name": "Wetter",
@@ -337,7 +357,11 @@
       "lua_widget.weather.preview_wide": "Breit",
       "lua_widget.weather.preview_wide_hint": "24-Stunden-Trend und 7-Tage-Vorhersage nebeneinander",
       "lua_widget.weather.location_not_found": "Ort nicht gefunden",
-      "lua_widget.weather.location_hint": "Städtenamen prüfen oder Koordinaten eingeben"
+      "lua_widget.weather.location_hint": "Städtenamen prüfen oder Koordinaten eingeben",
+      "lua_widget.weather.settings_show_feels_like": "Gefühlte Temperatur anzeigen",
+      "lua_widget.weather.settings_show_detail_desc": "Ausgeblendet wenn aus; wird auch bei zu kleiner Karte automatisch weggelassen",
+      "lua_widget.weather.settings_show_humidity": "Luftfeuchtigkeit anzeigen",
+      "lua_widget.weather.settings_show_wind": "Wind anzeigen"
     },
     "fr-FR": {
       "lua_widget.weather.name": "Météo",
@@ -391,7 +415,11 @@
       "lua_widget.weather.preview_wide": "Large",
       "lua_widget.weather.preview_wide_hint": "Tendance 24 h et prévisions 7 jours côte à côte",
       "lua_widget.weather.location_not_found": "Lieu introuvable",
-      "lua_widget.weather.location_hint": "Vérifiez le nom de la ville ou saisissez des coordonnées"
+      "lua_widget.weather.location_hint": "Vérifiez le nom de la ville ou saisissez des coordonnées",
+      "lua_widget.weather.settings_show_feels_like": "Afficher la température ressentie",
+      "lua_widget.weather.settings_show_detail_desc": "Masqué si désactivé ; omis automatiquement si la carte est trop petite",
+      "lua_widget.weather.settings_show_humidity": "Afficher l'humidité",
+      "lua_widget.weather.settings_show_wind": "Afficher le vent"
     },
     "es-ES": {
       "lua_widget.weather.name": "Tiempo",
@@ -445,7 +473,11 @@
       "lua_widget.weather.preview_wide": "Ancho",
       "lua_widget.weather.preview_wide_hint": "Tendencia de 24 h y previsión de 7 días lado a lado",
       "lua_widget.weather.location_not_found": "Ubicación no encontrada",
-      "lua_widget.weather.location_hint": "Comprueba el nombre o introduce coordenadas"
+      "lua_widget.weather.location_hint": "Comprueba el nombre o introduce coordenadas",
+      "lua_widget.weather.settings_show_feels_like": "Mostrar temperatura aparente",
+      "lua_widget.weather.settings_show_detail_desc": "Oculto si está desactivado; también se omite si la tarjeta es pequeña",
+      "lua_widget.weather.settings_show_humidity": "Mostrar humedad",
+      "lua_widget.weather.settings_show_wind": "Mostrar viento"
     },
     "es-419": {
       "lua_widget.weather.name": "Clima",
@@ -499,7 +531,11 @@
       "lua_widget.weather.preview_wide": "Ancho",
       "lua_widget.weather.preview_wide_hint": "Tendencia de 24 h y pronóstico de 7 días lado a lado",
       "lua_widget.weather.location_not_found": "Ubicación no encontrada",
-      "lua_widget.weather.location_hint": "Revisa el nombre o ingresa coordenadas"
+      "lua_widget.weather.location_hint": "Revisa el nombre o ingresa coordenadas",
+      "lua_widget.weather.settings_show_feels_like": "Mostrar temperatura aparente",
+      "lua_widget.weather.settings_show_detail_desc": "Oculto si está desactivado; también se omite si la tarjeta es pequeña",
+      "lua_widget.weather.settings_show_humidity": "Mostrar humedad",
+      "lua_widget.weather.settings_show_wind": "Mostrar viento"
     },
     "pt-BR": {
       "lua_widget.weather.name": "Clima",
@@ -553,7 +589,11 @@
       "lua_widget.weather.preview_wide": "Largo",
       "lua_widget.weather.preview_wide_hint": "Tendência de 24 h e previsão de 7 dias lado a lado",
       "lua_widget.weather.location_not_found": "Local não encontrado",
-      "lua_widget.weather.location_hint": "Verifique o nome ou informe as coordenadas"
+      "lua_widget.weather.location_hint": "Verifique o nome ou informe as coordenadas",
+      "lua_widget.weather.settings_show_feels_like": "Mostrar temperatura aparente",
+      "lua_widget.weather.settings_show_detail_desc": "Oculto se desativado; também é omitido se o cartão for pequeno",
+      "lua_widget.weather.settings_show_humidity": "Mostrar umidade",
+      "lua_widget.weather.settings_show_wind": "Mostrar vento"
     }
   },
   "defaultSize": {

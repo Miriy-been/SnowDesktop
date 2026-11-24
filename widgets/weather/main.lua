@@ -35,6 +35,20 @@ local settings = {
             description = l10n.tr("lua_widget.weather.settings_location_desc") },
         { key = "interval", label = l10n.tr("lua_widget.weather.settings_interval"),
             type = "int", default = 1800, min = 600, max = 21600 },
+        -- Which detail values the user wants at all. Size still decides how
+        -- many of the enabled ones can be drawn: these switches are an upper
+        -- bound, never a guarantee, so a 3x2 card cannot be told to show three
+        -- parts it has no room for.
+        { key = "showFeelsLike",
+            label = l10n.tr("lua_widget.weather.settings_show_feels_like"),
+            type = "bool", default = true,
+            description = l10n.tr("lua_widget.weather.settings_show_detail_desc") },
+        { key = "showHumidity",
+            label = l10n.tr("lua_widget.weather.settings_show_humidity"),
+            type = "bool", default = true },
+        { key = "showWind",
+            label = l10n.tr("lua_widget.weather.settings_show_wind"),
+            type = "bool", default = true },
     },
 }
 
@@ -55,11 +69,20 @@ local function componentMetrics()
     }
 end
 
+-- A missing storage value means "not configured yet", which must read as
+-- visible; codes.settingOn owns that rule so it can be unit tested.
+local function settingOn(key)
+    return codes.settingOn(storage.get(key))
+end
+
 local function config()
     local interval = tonumber(storage.get("interval")) or 1800
     return {
         location = tostring(storage.get("location") or ""),
         interval = math.max(600, math.min(21600, interval)),
+        showFeelsLike = settingOn("showFeelsLike"),
+        showHumidity = settingOn("showHumidity"),
+        showWind = settingOn("showWind"),
     }
 end
 
@@ -569,16 +592,20 @@ end
 local function detailParts(model, limit)
     local now = model.now
     if not now then return {} end
+    local cfg = config()
     local parts = {}
-    if now.feelsLike ~= nil and tostring(now.feelsLike) ~= "" then
+    if cfg.showFeelsLike and now.feelsLike ~= nil and
+        tostring(now.feelsLike) ~= "" then
         parts[#parts + 1] = tr("lua_widget.weather.feels_like_fmt",
             formatTemp(now.feelsLike))
     end
-    if now.humidity ~= nil and tostring(now.humidity) ~= "" then
+    if cfg.showHumidity and now.humidity ~= nil and
+        tostring(now.humidity) ~= "" then
         parts[#parts + 1] = tr("lua_widget.weather.humidity_fmt",
             tostring(now.humidity))
     end
-    if now.windSpeed ~= nil and tonumber(now.windSpeed) ~= nil then
+    if cfg.showWind and now.windSpeed ~= nil and
+        tonumber(now.windSpeed) ~= nil then
         parts[#parts + 1] = tr("lua_widget.weather.wind_fmt",
             tr(codes.windKey(now.windDeg)), tostring(math.floor(
                 tonumber(now.windSpeed) + 0.5)))
@@ -652,22 +679,34 @@ local function drawHero(x, y, w, h, model, colors, m, mode, plan)
         local details = fitDetails(
             detailParts(model, plan and plan.detailParts), m.caption,
             math.max(20, textW))
-        local tempFont = math.min(h * 0.54, textW * 0.34)
         local tempText = formatTemp(now.temp)
-        local tempM = draw.measureText(tempText, tempFont, 0, false)
         local condM = draw.measureText(condition, m.title, 0, false)
         local detailM = details ~= ""
             and draw.measureText(details, m.caption, 0, false) or nil
+        -- Base size, then shrink it step by step before sacrificing the
+        -- detail line: a slightly smaller degree number is much better than
+        -- losing the extra values entirely. Scaling always starts from this
+        -- base so the loop never resets to a larger size mid-way.
+        local baseTempFont = math.min(h * 0.54, textW * 0.34)
+        local tempFont = baseTempFont
+        local tempM = draw.measureText(tempText, tempFont, 0, false)
         local stackH = tempM.height + m.xs + condM.height
-        -- Same rule as the stacked hero: the detail line is optional, so drop
-        -- it rather than letting the block exceed its own box and overlap the
-        -- hourly labels below. Before this check a short surface pushed the
-        -- detail text straight onto "Now / 18:00".
-        if detailM and stackH + m.xs + detailM.height > h then
-            detailM = nil
-            details = ""
+        if detailM then
+            local needed = m.xs + detailM.height
+            local shrink = 1.0
+            while stackH + needed > h and shrink > 0.70 do
+                shrink = shrink - 0.10
+                tempFont = baseTempFont * shrink
+                tempM = draw.measureText(tempText, tempFont, 0, false)
+                stackH = tempM.height + m.xs + condM.height
+            end
+            if stackH + needed > h then
+                detailM = nil
+                details = ""
+            else
+                stackH = stackH + needed
+            end
         end
-        if detailM then stackH = stackH + m.xs + detailM.height end
         local cursor = y + math.max(0, (h - stackH) / 2)
         draw.text(x, cursor, tempText, tempFont, colors.primary, textW,
             false, true)
@@ -1000,11 +1039,23 @@ local function event(_context, model, value)
     elseif value.kind == "settings.changed" then
         if value.preview then return end
         local keys = value.keys or {}
+        -- Visibility switches only change the drawing, so a repaint is
+        -- enough and no network round trip is needed. A location change still
+        -- has to refetch.
+        local needsRefresh = false
+        local needsRepaint = false
         for _, key in ipairs(keys) do
             if key == "location" then
-                refreshAll(model)
-                break
+                needsRefresh = true
+            elseif key == "showFeelsLike" or key == "showHumidity" or
+                key == "showWind" then
+                needsRepaint = true
             end
+        end
+        if needsRefresh then
+            refreshAll(model)
+        elseif needsRepaint then
+            widget.invalidate()
         end
         return
     elseif value.kind == "task.complete" then

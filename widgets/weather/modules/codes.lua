@@ -225,6 +225,19 @@ function codes.parseCoords(value)
     return lat, lon
 end
 
+--- Read a boolean user setting.
+--
+-- Storage may hold nothing (fresh install), a real boolean from the settings
+-- UI, or a string from preview overrides. Only an explicit off value hides
+-- something; anything unrecognised stays visible so a partially written or
+-- forward-compatible value never silently removes information.
+function codes.settingOn(value)
+    if value == nil or value == "" then return true end
+    if type(value) == "boolean" then return value end
+    local text = tostring(value):lower()
+    return text ~= "false" and text ~= "0" and text ~= "off"
+end
+
 --- Localization keys for a refresh failure.
 --
 -- A geocoding miss is not a network problem: telling the user to "check your

@@ -229,6 +229,23 @@ return {
             "the available-day count caps the rows")
         return true
     end,
+    ["treats an unset detail switch as visible"] = function()
+        -- Storage may hold nothing (fresh install), a boolean (from the
+        -- settings UI) or a string (from preview overrides). Only an
+        -- explicit off value may hide a detail.
+        local cases = {
+            { nil, true }, { "", true }, { true, true }, { false, false },
+            { "true", true }, { "false", false }, { "0", false },
+            { "off", false }, { "OFF", false },
+        }
+        for _, case in ipairs(cases) do
+            local value, expected = case[1], case[2]
+            assert(codes.settingOn(value) == expected,
+                "setting " .. tostring(value) .. " should be " ..
+                tostring(expected))
+        end
+        return true
+    end,
     ["parses manual coordinate pairs"] = function()
         local lat, lon = codes.parseCoords("26.43,106.67")
         assert(lat == 26.43 and lon == 106.67, "plain pair")
