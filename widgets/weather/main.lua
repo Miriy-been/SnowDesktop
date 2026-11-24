@@ -902,6 +902,7 @@ local function render(context, model)
     local plan = codes.contentPlan({
         width = innerW,
         height = innerH,
+        horizontalPad = pad * 2,
         row = m.row,
         scale = m.scale,
         hourlyCount = #model.hourly,
@@ -910,12 +911,14 @@ local function render(context, model)
     })
 
     if plan.heroMode == "wide" then
-        local heroW = math.max(width * 0.30, m.row * 5.5)
+        -- The plan already sized both columns for this exact surface, so the
+        -- renderer must not derive its own split or drop the right column.
+        local heroW = plan.heroWidth
+        local rightW = plan.rightWidth
+        local rightX = pad + heroW + m.lg
         drawHero(pad, pad, heroW, height - pad * 2, model, colors, m,
             "stacked", plan)
-        local rightX = pad + heroW + m.lg
-        local rightW = width - rightX - pad
-        if rightW > 80 * m.scale then
+        if rightW > 0 then
             if plan.showHourly and plan.showDaily then
                 local stripH = plan.hourlyHeight
                 drawHourlyStrip(rightX, pad, rightW, stripH, model, colors,

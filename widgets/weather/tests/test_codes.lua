@@ -218,6 +218,41 @@ return {
             "a zero-size surface plans nothing")
         return true
     end,
+    ["keeps the side-by-side split on non-integer free-placement surfaces"] = function()
+        -- Free placement stores pixels instead of grid spans, so the surface
+        -- can take any ratio. The wide hero is a LEFT COLUMN: it must not
+        -- subtract itself from the right column's height, or the hourly strip
+        -- and daily list stop being planned and the right half stays blank.
+        local surface = { width = 564, height = 138, row = 28, scale = 1,
+            hourlyCount = 8, dailyCount = 7, horizontalPad = 24 }
+        local plan = codes.contentPlan(surface)
+        assert(plan.heroMode == "wide", "a 4:1 surface uses the wide split")
+        assert(plan.heroWidth > 0 and plan.rightWidth > 0,
+            "the wide split sizes both columns")
+        assert(plan.heroWidth + plan.rightWidth < surface.width,
+            "the columns leave room for the gap")
+        assert(plan.showHourly and plan.hourlyCells >= 1,
+            "the right column keeps the hourly strip")
+        assert(plan.showDaily and plan.dailyRows >= 1,
+            "the right column keeps at least one daily row")
+
+        -- The split is only kept while the right column stays readable. A
+        -- tall-but-narrow surface at the same ratio has to stack its content
+        -- instead of drawing an empty right half.
+        local tight = codes.contentPlan({ width = 300, height = 100,
+            row = 28, scale = 1, hourlyCount = 8, dailyCount = 7,
+            horizontalPad = 24 })
+        assert(tight.rightWidth < 150 or tight.heroMode ~= "wide",
+            "a right column narrower than one daily row is not planned")
+        local narrow = codes.contentPlan({ width = 300, height = 100,
+            row = 28, scale = 1, hourlyCount = 8, dailyCount = 7,
+            horizontalPad = 24 })
+        assert(narrow.heroMode ~= "wide",
+            "a surface too narrow for both columns never plans a split")
+        assert(narrow.heroWidth == 0 and narrow.rightWidth == 0,
+            "a non-wide plan reports no columns")
+        return true
+    end,
     ["counts daily rows from the box they actually occupy"] = function()
         -- The wide arrangement puts the daily list beside the hero, so its
         -- row count comes from its own box, not the hero-shortened remainder.

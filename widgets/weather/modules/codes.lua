@@ -250,6 +250,19 @@ codes.LAYOUT = {
     minDailyRowUnits = 0.82,
     -- The daily range bar needs this much width in row units.
     dailyBarWidthUnits = 250,
+    -- The wide arrangement turns the hero into a left column and the hourly
+    -- and daily content into a right column. The ratio picks it; the widths
+    -- below keep the right column readable at any free-placement pixel size.
+    wideAspectRatio = 1.95,
+    stackedAspectRatio = 0.95,
+    -- The hero's share of the full surface width, and the narrowest it may
+    -- get before the side-by-side split stops being worth it.
+    wideHeroWidthFraction = 0.30,
+    wideHeroMinUnits = 5.5,
+    -- The renderer's m.lg gap, expressed in row units.
+    wideGapUnits = 16 / 28,
+    -- A right column narrower than this cannot show a readable daily row.
+    minRightColumnWidthUnits = 150,
     -- Hero block never takes more than this share of the surface height.
     heroMaxHeightFraction = 0.46,
     -- After the fix below, the hero reserves a little less on short surfaces
@@ -292,8 +305,9 @@ end
 --   scale           component scale (row / 28 on the reference size)
 --   hourlyCount     hours available from the data model
 --   dailyCount      days available from the data model
---   horizontalPad   total horizontal padding already removed (unused; kept
---                   for callers that pass it)
+--   horizontalPad   total horizontal padding already removed; the wide
+--                   arrangement measures the hero against the full surface
+--                   width, so it adds this back
 --   hasPop          whether any visible hour carries a >=30% precipitation
 --                   probability, so the strip must reserve room for it
 function codes.contentPlan(input)
@@ -303,7 +317,8 @@ function codes.contentPlan(input)
     local scale = tonumber(input.scale) or 1
     if width <= 0 or height <= 0 or row <= 0 or scale <= 0 then
         return {
-            heroMode = "row", detailParts = 0, hourlyCells = 0,
+            heroMode = "row", heroWidth = 0, rightWidth = 0,
+            detailParts = 0, hourlyCells = 0,
             hourlyPop = false, dailyRows = 0, dailyBar = false,
             showHourly = false, showDaily = false,
         }
@@ -318,33 +333,70 @@ function codes.contentPlan(input)
 
     -- Which hero arrangement fits: a wide side-by-side hero, a tall stacked
     -- one, or the ordinary row layout.
+    --
+    -- Free placement stores pixels rather than grid spans, so a surface can
+    -- take any ratio. The wide split therefore cannot assume whole spans: it
+    -- is only chosen when the right column still gets a readable width, and a
+    -- surface too narrow for both columns is arranged as rows instead.
+    -- Drawing a wide plan whose right column has no room is what left the
+    -- right half of the component empty.
+    local gapW = row * L.wideGapUnits
+    local minRightW = L.minRightColumnWidthUnits * scale
+    local heroW, rightW = 0, 0
     local heroMode
-    if ratio >= 1.95 then
-        heroMode = "wide"
-    elseif ratio < 0.95 then
+    if ratio >= L.wideAspectRatio then
+        -- The hero share is measured against the full surface width, the way
+        -- the renderer draws it; horizontal padding only comes off the right
+        -- column.
+        local outerWidth = width + math.max(0,
+            tonumber(input.horizontalPad) or 0)
+        local idealHero = math.max(outerWidth * L.wideHeroWidthFraction,
+            row * L.wideHeroMinUnits)
+        local spare = width - idealHero - gapW
+        if spare >= minRightW then
+            heroMode = "wide"
+            heroW = idealHero
+            rightW = spare
+        else
+            heroMode = "row"
+        end
+    elseif ratio < L.stackedAspectRatio then
         heroMode = "stacked"
     else
         heroMode = "row"
     end
 
-    -- Hourly cells: the width decides how many fit at a readable size.
+    -- Hourly cells: the width decides how many fit at a readable size. In
+    -- the wide arrangement the strip lives in the right column, so that is
+    -- the width to measure.
+    local listWidth = heroMode == "wide" and rightW or width
     local hourlyCells = 0
-    if hourlyCount > 0 and width > 0 then
-        hourlyCells = math.floor(width / (L.minHourlyCellUnits * scale))
+    if hourlyCount > 0 and listWidth > 0 then
+        hourlyCells = math.floor(listWidth / (L.minHourlyCellUnits * scale))
         hourlyCells = math.max(0, math.min(hourlyCells, hourlyCount,
             L.maxHourlyCells))
     end
 
-    -- Vertical budget for everything under the hero.
-    local heroFraction = rowsOfHeight < L.shortestSurfaceRows
-        and L.heroShortHeightFraction or L.heroMaxHeightFraction
-    local heroH = math.max(row * 2.3, math.min(height * heroFraction, row * 4.4))
-    -- The hero may never leave less than one readable daily row behind.
-    local minDaily = math.max(row * L.minDailyRowUnits, 16 * scale)
-    if height - heroH < minDaily then
-        heroH = math.max(0, height - minDaily)
+    -- Vertical budget for everything under the hero. The wide hero sits
+    -- beside this content instead of above it, so the right column keeps the
+    -- full height: subtracting the hero there used to starve the lists until
+    -- they stopped being planned at all.
+    local heroH, availH
+    if heroMode == "wide" then
+        heroH = height
+        availH = height
+    else
+        local heroFraction = rowsOfHeight < L.shortestSurfaceRows
+            and L.heroShortHeightFraction or L.heroMaxHeightFraction
+        heroH = math.max(row * 2.3,
+            math.min(height * heroFraction, row * 4.4))
+        -- The hero may never leave less than one readable daily row behind.
+        local minDaily = math.max(row * L.minDailyRowUnits, 16 * scale)
+        if height - heroH < minDaily then
+            heroH = math.max(0, height - minDaily)
+        end
+        availH = height - heroH
     end
-    local availH = height - heroH
 
     -- Detail line: feels-like first, then humidity, then wind. Width decides
     -- how many fit on one line; height decides how many may be shown at all,
@@ -399,12 +451,16 @@ function codes.contentPlan(input)
 
     -- The range bar is decoration: only when there is width to spare and a
     -- row is not squeezed.
-    local dailyBar = dailyRows > 0 and width >= L.dailyBarWidthUnits * scale
+    local barRoom = heroMode == "wide" and rightW or width
+    local dailyBar = dailyRows > 0
+        and barRoom >= L.dailyBarWidthUnits * scale
         and height >= row * L.shortestSurfaceRows
 
     return {
         heroMode = heroMode,
         heroHeight = heroH,
+        heroWidth = heroW,
+        rightWidth = rightW,
         detailParts = detailParts,
         hourlyCells = hourlyCells,
         hourlyPop = hourlyPop,
