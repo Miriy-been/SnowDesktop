@@ -139,17 +139,16 @@ return {
         assert(small.dailyRows == 1, "2x2 keeps exactly one daily row")
         assert(small.showHourly and small.hourlyCells >= 1, "2x2 keeps hours")
         assert(small.dailyBar == false, "2x2 drops the range bar")
-        -- The detail row is not planned here any more: every enabled item is
-        -- always drawn, and the hero compresses its own layout instead. The
-        -- plan therefore carries no detail count at all.
-        assert(small.detailParts == nil,
-            "the plan no longer caps the detail line")
+        -- 2x2 keeps at most two parts, and the stacked hero drops the line
+        -- entirely when the measured block does not fit.
+        assert(small.detailParts <= 2, "2x2 caps the detail line")
 
         -- 3x2: the reported crowded case. Landscape-ish, so the row hero.
         local medium = plan(268, 216, 28)
         assert(medium.heroMode == "row", "3x2 uses the row hero")
         assert(medium.showHourly, "3x2 keeps the hourly strip")
         assert(medium.showDaily, "3x2 keeps at least one daily row")
+        assert(medium.detailParts <= 2, "3x2 caps the detail line")
         -- The strip must reserve its precipitation row when one is drawn, or
         -- the percentages render below the strip and bleed into the days.
         local withPop = plan(268, 216, 28, { hasPop = true })
@@ -160,10 +159,11 @@ return {
         -- 4x3: the default size keeps detail and the range bar.
         local standard = plan(368, 340, 34.3)
         assert(standard.heroMode == "row", "4x3 uses the row hero")
+        assert(standard.detailParts == 3, "4x3 keeps the full detail line")
         assert(standard.dailyBar, "4x3 keeps the range bar")
         assert(standard.dailyRows >= 2, "4x3 keeps multiple daily rows")
-        assert(standard.detailParts == nil,
-            "the default size does not cap the detail line either")
+        assert(small.detailParts < standard.detailParts,
+            "2x2 shows less detail than the default size")
         assert(small.dailyRows <= standard.dailyRows,
             "2x2 shows no more days than the default size")
 
@@ -227,51 +227,6 @@ return {
             "a sliver fits no row")
         assert(codes.dailyRowCount(300, 34.3, 1.2, 3) == 3,
             "the available-day count caps the rows")
-        return true
-    end,
-    ["treats an unset detail switch as visible"] = function()
-        -- Storage may hold nothing (fresh install), a boolean (from the
-        -- settings UI) or a string (from preview overrides). Only an
-        -- explicit off value may hide a detail.
-        local cases = {
-            { nil, true }, { "", true }, { true, true }, { false, false },
-            { "true", true }, { "false", false }, { "0", false },
-            { "off", false }, { "OFF", false },
-        }
-        for _, case in ipairs(cases) do
-            local value, expected = case[1], case[2]
-            assert(codes.settingOn(value) == expected,
-                "setting " .. tostring(value) .. " should be " ..
-                tostring(expected))
-        end
-        return true
-    end,
-    ["packs detail items into lines without dropping any"] = function()
-        -- Widths chosen so the naive "total width" fits no single line.
-        local widths = { 40, 55, 70 }
-        local sep = 10
-        -- One line: 40 + 10 + 55 + 10 + 70 = 185.
-        local single = codes.packLines(widths, sep, 200)
-        assert(#single == 1, "everything fits on one line when it may")
-        assert(#single[1] == 3, "one line holds all three items")
-        -- Two lines: the concatenation exceeds the limit, so the third wraps.
-        local two = codes.packLines(widths, sep, 120)
-        assert(#two == 2, "wraps onto two lines")
-        local counted = 0
-        for _, line in ipairs(two) do counted = counted + #line end
-        assert(counted == 3, "wrapping never drops an item")
-        -- Every item on its own line when the box is narrow.
-        local stack = codes.packLines(widths, sep, 50)
-        assert(#stack == 3, "one item per line when narrow")
-        counted = 0
-        for _, line in ipairs(stack) do counted = counted + #line end
-        assert(counted == 3, "narrow packing still keeps every item")
-        -- An item wider than the box still gets a line: the caller shrinks the
-        -- font rather than removing content.
-        local tooWide = codes.packLines({ 400 }, sep, 100)
-        assert(#tooWide == 1 and #tooWide[1] == 1,
-            "an overlarge item still occupies its own line")
-        assert(#codes.packLines({}, sep, 100) == 0, "no items, no lines")
         return true
     end,
     ["parses manual coordinate pairs"] = function()

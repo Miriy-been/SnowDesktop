@@ -35,20 +35,6 @@ local settings = {
             description = l10n.tr("lua_widget.weather.settings_location_desc") },
         { key = "interval", label = l10n.tr("lua_widget.weather.settings_interval"),
             type = "int", default = 1800, min = 600, max = 21600 },
-        -- Which detail values the user wants at all. Size still decides how
-        -- many of the enabled ones can be drawn: these switches are an upper
-        -- bound, never a guarantee, so a 3x2 card cannot be told to show three
-        -- parts it has no room for.
-        { key = "showFeelsLike",
-            label = l10n.tr("lua_widget.weather.settings_show_feels_like"),
-            type = "bool", default = true,
-            description = l10n.tr("lua_widget.weather.settings_show_detail_desc") },
-        { key = "showHumidity",
-            label = l10n.tr("lua_widget.weather.settings_show_humidity"),
-            type = "bool", default = true },
-        { key = "showWind",
-            label = l10n.tr("lua_widget.weather.settings_show_wind"),
-            type = "bool", default = true },
     },
 }
 
@@ -69,20 +55,11 @@ local function componentMetrics()
     }
 end
 
--- A missing storage value means "not configured yet", which must read as
--- visible; codes.settingOn owns that rule so it can be unit tested.
-local function settingOn(key)
-    return codes.settingOn(storage.get(key))
-end
-
 local function config()
     local interval = tonumber(storage.get("interval")) or 1800
     return {
         location = tostring(storage.get("location") or ""),
         interval = math.max(600, math.min(21600, interval)),
-        showFeelsLike = settingOn("showFeelsLike"),
-        showHumidity = settingOn("showHumidity"),
-        showWind = settingOn("showWind"),
     }
 end
 
@@ -585,114 +562,48 @@ local function drawRightText(rightX, y, text, font, color, bold)
     return measured.height
 end
 
---- Detail parts in display order: feels-like, then humidity, then wind.
--- Every part the user enabled is returned. There is deliberately no cap:
--- hiding an item is the user's choice, and the layout adapts to the content
--- rather than the content being cut down to the layout.
+--- Detail parts in drop order: feels-like, then humidity, then wind.
+-- `limit` caps how many are produced at all; the content plan uses it to
+-- drop the widest, least essential item on narrow surfaces instead of
+-- letting fitDetails chop the line mid-way.
 local function detailParts(model, limit)
     local now = model.now
     if not now then return {} end
-    local cfg = config()
     local parts = {}
-    if cfg.showFeelsLike and now.feelsLike ~= nil and
-        tostring(now.feelsLike) ~= "" then
+    if now.feelsLike ~= nil and tostring(now.feelsLike) ~= "" then
         parts[#parts + 1] = tr("lua_widget.weather.feels_like_fmt",
             formatTemp(now.feelsLike))
     end
-    if cfg.showHumidity and now.humidity ~= nil and
-        tostring(now.humidity) ~= "" then
+    if now.humidity ~= nil and tostring(now.humidity) ~= "" then
         parts[#parts + 1] = tr("lua_widget.weather.humidity_fmt",
             tostring(now.humidity))
     end
-    if cfg.showWind and now.windSpeed ~= nil and
-        tonumber(now.windSpeed) ~= nil then
+    if now.windSpeed ~= nil and tonumber(now.windSpeed) ~= nil then
         parts[#parts + 1] = tr("lua_widget.weather.wind_fmt",
             tr(codes.windKey(now.windDeg)), tostring(math.floor(
                 tonumber(now.windSpeed) + 0.5)))
     end
+    if limit and limit < #parts then
+        for index = #parts, limit + 1, -1 do
+            parts[index] = nil
+        end
+    end
     return parts
 end
 
---- Lay out every enabled detail item inside `maxWidth` x `maxHeight`.
---
--- This is the "compress the layout" half of the rule: when the enabled items
--- do not fit on one line, the block shrinks its font and then wraps onto
--- multiple lines. Items are never removed here — only the user's switches
--- decide what exists.
---
--- Returns { font, lines, lineHeight, height, width } or nil when the box is
--- unusable. The returned height is what the caller must reserve, and drawing
--- with the same block afterwards cannot overflow it.
-local DETAIL_MIN_FONT = 8
-local DETAIL_FONT_STEP = 0.5
-local DETAIL_LINE_SPACING = 1.16
-local DETAIL_SEPARATOR = " · "
-
-local function layoutDetailBlock(items, maxWidth, maxHeight, baseFont)
-    if #items == 0 or maxWidth <= 0 or maxHeight <= 0 then return nil end
-    local font = math.max(DETAIL_MIN_FONT, baseFont)
-    while font >= DETAIL_MIN_FONT do
-        local sepW = draw.measureText(DETAIL_SEPARATOR, font, 0, false).width
-        local widths = {}
-        local widest = 0
-        for index = 1, #items do
-            widths[index] = draw.measureText(items[index], font, 0,
-                false).width
-            if widths[index] > widest then widest = widths[index] end
+--- Join detail parts with " ·", dropping trailing parts until the text fits
+-- maxWidth (never cutting mid-word). A small safety margin absorbs the
+-- measure/render discrepancy so the host ellipsis never engages.
+local function fitDetails(parts, font, maxWidth)
+    local budget = math.max(10, maxWidth - 6)
+    while #parts > 1 do
+        local text = table.concat(parts, " · ")
+        if draw.measureText(text, font, 0, false).width <= budget then
+            return text
         end
-        -- A single item wider than the box can never fit at this size.
-        if widest <= maxWidth then
-            local packed = codes.packLines(widths, sepW, maxWidth)
-            local lineHeight = draw.measureText("Ag", font, 0,
-                false).height * DETAIL_LINE_SPACING
-            local height = lineHeight * #packed
-            if height <= maxHeight then
-                local width = 0
-                for lineIndex = 1, #packed do
-                    local lineWidth = 0
-                    for slot = 1, #packed[lineIndex] do
-                        if slot > 1 then lineWidth = lineWidth + sepW end
-                        lineWidth = lineWidth +
-                            widths[packed[lineIndex][slot]]
-                    end
-                    if lineWidth > width then width = lineWidth end
-                end
-                return {
-                    font = font, lines = packed, lineHeight = lineHeight,
-                    height = height, width = width, widths = widths,
-                    separatorWidth = sepW,
-                }
-            end
-        end
-        font = font - DETAIL_FONT_STEP
+        table.remove(parts)
     end
-    return nil
-end
-
---- Draw a block produced by layoutDetailBlock. Uses exactly the measurements
--- that were validated, so nothing can spill outside the reserved box.
-local function drawDetailBlock(block, items, x, y, w, color, align)
-    if not block then return 0 end
-    local cursor = y
-    for lineIndex = 1, #block.lines do
-        local slots = block.lines[lineIndex]
-        local lineWidth = 0
-        for slot = 1, #slots do
-            if slot > 1 then lineWidth = lineWidth + block.separatorWidth end
-            lineWidth = lineWidth + block.widths[slots[slot]]
-        end
-        local paintX = x
-        if align == "center" then paintX = x + (w - lineWidth) / 2 end
-        for slot = 1, #slots do
-            local itemIndex = slots[slot]
-            local itemWidth = block.widths[itemIndex]
-            draw.text(paintX, cursor, items[itemIndex], block.font, color,
-                itemWidth + 2, false, true)
-            paintX = paintX + itemWidth + block.separatorWidth
-        end
-        cursor = cursor + block.lineHeight
-    end
-    return block.height
+    return parts[1] or ""
 end
 
 local function drawHero(x, y, w, h, model, colors, m, mode, plan)
@@ -704,71 +615,69 @@ local function drawHero(x, y, w, h, model, colors, m, mode, plan)
     if model.city ~= "" then
         condition = condition .. " · " .. model.city
     end
-    local items = detailParts(model)
     if mode == "stacked" then
-        local textW = math.max(20, w - m.sm)
-        local condFont = m.title
-        local condM = draw.measureText(condition, condFont, 0, false)
-        -- The detail block is mandatory: lay it out first against the height
-        -- it may ever occupy, then shrink the decorative parts above it until
-        -- everything fits. It is never dropped and never truncated.
-        local block = layoutDetailBlock(items, textW, h * 0.55, m.caption)
-        local detailH = block and block.height or 0
-        local gap = detailH > 0 and m.xs or 0
-        local shrink = 1.0
-        local iconS, tempFont, tempM, stackH
-        while true do
-            iconS = math.min(w * 0.50, h * 0.34) * shrink
-            tempFont = math.min(w * 0.26, h * 0.24) * shrink
-            tempM = draw.measureText(formatTemp(now.temp), tempFont, 0, false)
-            stackH = iconS + m.sm + tempM.height + m.xs + condM.height +
-                gap + detailH
-            if stackH <= h or shrink <= 0.35 then break end
-            shrink = shrink - 0.05
+        local details = fitDetails(
+            detailParts(model, plan and plan.detailParts), m.caption,
+            math.max(20, w - m.sm))
+        local iconS = math.min(w * 0.50, h * 0.34)
+        local tempFont = math.min(w * 0.26, h * 0.24)
+        local tempText = formatTemp(now.temp)
+        local tempM = draw.measureText(tempText, tempFont, 0, false)
+        local condM = draw.measureText(condition, m.title, 0, false)
+        local detailM = details ~= ""
+            and draw.measureText(details, m.caption, 0, false) or nil
+        local stackH = iconS + m.sm + tempM.height + m.xs + condM.height
+        if detailM and stackH + m.xs + detailM.height <= h then
+            stackH = stackH + m.xs + detailM.height
+        else
+            detailM = nil
         end
         local cursor = y + math.max(0, (h - stackH) / 2)
         drawWeatherGlyph(kind, x + w / 2, cursor + iconS / 2, iconS, colors)
         cursor = cursor + iconS + m.sm
-        drawCenteredText(x + w / 2, cursor, formatTemp(now.temp), tempFont,
+        drawCenteredText(x + w / 2, cursor, tempText, tempFont,
             colors.primary, w, true)
         cursor = cursor + tempM.height + m.xs
-        drawCenteredText(x + w / 2, cursor, condition, condFont,
+        drawCenteredText(x + w / 2, cursor, condition, m.title,
             colors.secondary, w)
-        cursor = cursor + condM.height + gap
-        if block then
-            drawDetailBlock(block, items, x + m.sm / 2, cursor, textW,
-                colors.tertiary, "center")
+        cursor = cursor + condM.height + m.xs
+        if detailM then
+            drawCenteredText(x + w / 2, cursor, details, m.caption,
+                colors.tertiary, w)
         end
     else
         local iconS = math.min(h * 0.84, w * 0.32)
         drawWeatherGlyph(kind, x + w - iconS / 2, y + h * 0.52, iconS, colors)
-        local textW = math.max(20, w - iconS - m.sm * 2)
+        local textW = w - iconS - m.sm * 2
+        local details = fitDetails(
+            detailParts(model, plan and plan.detailParts), m.caption,
+            math.max(20, textW))
+        local tempFont = math.min(h * 0.54, textW * 0.34)
         local tempText = formatTemp(now.temp)
-        local condM = draw.measureText(condition, m.title, 0, false)
-        local block = layoutDetailBlock(items, textW, h * 0.55, m.caption)
-        local detailH = block and block.height or 0
-        local gap = detailH > 0 and m.xs or 0
-        local baseTempFont = math.min(h * 0.54, textW * 0.34)
-        local tempFont = baseTempFont
         local tempM = draw.measureText(tempText, tempFont, 0, false)
-        local stackH = tempM.height + m.xs + condM.height + gap + detailH
-        local shrink = 1.0
-        while stackH > h and shrink > 0.30 do
-            shrink = shrink - 0.05
-            tempFont = baseTempFont * shrink
-            tempM = draw.measureText(tempText, tempFont, 0, false)
-            stackH = tempM.height + m.xs + condM.height + gap + detailH
+        local condM = draw.measureText(condition, m.title, 0, false)
+        local detailM = details ~= ""
+            and draw.measureText(details, m.caption, 0, false) or nil
+        local stackH = tempM.height + m.xs + condM.height
+        -- Same rule as the stacked hero: the detail line is optional, so drop
+        -- it rather than letting the block exceed its own box and overlap the
+        -- hourly labels below. Before this check a short surface pushed the
+        -- detail text straight onto "Now / 18:00".
+        if detailM and stackH + m.xs + detailM.height > h then
+            detailM = nil
+            details = ""
         end
+        if detailM then stackH = stackH + m.xs + detailM.height end
         local cursor = y + math.max(0, (h - stackH) / 2)
         draw.text(x, cursor, tempText, tempFont, colors.primary, textW,
             false, true)
         cursor = cursor + tempM.height + m.xs
         draw.text(x, cursor, condition, m.title, colors.secondary, textW,
             false, true)
-        cursor = cursor + condM.height + gap
-        if block then
-            drawDetailBlock(block, items, x, cursor, textW, colors.tertiary,
-                "left")
+        cursor = cursor + condM.height + m.xs
+        if detailM then
+            draw.text(x, cursor, details, m.caption, colors.tertiary, textW,
+                false, true)
         end
     end
 end
@@ -1091,23 +1000,11 @@ local function event(_context, model, value)
     elseif value.kind == "settings.changed" then
         if value.preview then return end
         local keys = value.keys or {}
-        -- Visibility switches only change the drawing, so a repaint is
-        -- enough and no network round trip is needed. A location change still
-        -- has to refetch.
-        local needsRefresh = false
-        local needsRepaint = false
         for _, key in ipairs(keys) do
             if key == "location" then
-                needsRefresh = true
-            elseif key == "showFeelsLike" or key == "showHumidity" or
-                key == "showWind" then
-                needsRepaint = true
+                refreshAll(model)
+                break
             end
-        end
-        if needsRefresh then
-            refreshAll(model)
-        elseif needsRepaint then
-            widget.invalidate()
         end
         return
     elseif value.kind == "task.complete" then

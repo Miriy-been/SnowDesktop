@@ -225,50 +225,6 @@ function codes.parseCoords(value)
     return lat, lon
 end
 
---- Greedily pack pre-measured item widths into lines no wider than `maxWidth`.
---
--- Pure arithmetic over widths the caller measured, so the wrapping rule can be
--- unit tested without a draw context. An item wider than `maxWidth` still gets
--- its own line: the caller is expected to shrink the font until every single
--- item fits, rather than dropping it.
-function codes.packLines(widths, separatorWidth, maxWidth)
-    local lines = {}
-    if type(widths) ~= "table" or #widths == 0 then return lines end
-    local limit = tonumber(maxWidth) or 0
-    local sep = tonumber(separatorWidth) or 0
-    local current = {}
-    local currentWidth = 0
-    for index = 1, #widths do
-        local width = tonumber(widths[index]) or 0
-        if #current == 0 then
-            current = { index }
-            currentWidth = width
-        elseif currentWidth + sep + width <= limit then
-            current[#current + 1] = index
-            currentWidth = currentWidth + sep + width
-        else
-            lines[#lines + 1] = current
-            current = { index }
-            currentWidth = width
-        end
-    end
-    if #current > 0 then lines[#lines + 1] = current end
-    return lines
-end
-
---- Read a boolean user setting.
---
--- Storage may hold nothing (fresh install), a real boolean from the settings
--- UI, or a string from preview overrides. Only an explicit off value hides
--- something; anything unrecognised stays visible so a partially written or
--- forward-compatible value never silently removes information.
-function codes.settingOn(value)
-    if value == nil or value == "" then return true end
-    if type(value) == "boolean" then return value end
-    local text = tostring(value):lower()
-    return text ~= "false" and text ~= "0" and text ~= "off"
-end
-
 --- Localization keys for a refresh failure.
 --
 -- A geocoding miss is not a network problem: telling the user to "check your
@@ -301,6 +257,10 @@ codes.LAYOUT = {
     heroShortHeightFraction = 0.40,
     -- A surface is "short" below this many row units of height.
     shortestSurfaceRows = 3.2,
+    -- Detail line tiers by height: three parts need a roomy surface, two a
+    -- moderate one, one a tight one; below that nothing fits.
+    tallSurfaceRows = 8.5,
+    tightSurfaceRows = 6.0,
 }
 
 --- How many daily rows fit in `height` at a readable size.
@@ -343,7 +303,7 @@ function codes.contentPlan(input)
     local scale = tonumber(input.scale) or 1
     if width <= 0 or height <= 0 or row <= 0 or scale <= 0 then
         return {
-            heroMode = "row", hourlyCells = 0,
+            heroMode = "row", detailParts = 0, hourlyCells = 0,
             hourlyPop = false, dailyRows = 0, dailyBar = false,
             showHourly = false, showDaily = false,
         }
@@ -386,6 +346,28 @@ function codes.contentPlan(input)
     end
     local availH = height - heroH
 
+    -- Detail line: feels-like first, then humidity, then wind. Width decides
+    -- how many fit on one line; height decides how many may be shown at all,
+    -- because on a short surface a three-part line sits right on top of the
+    -- hourly labels underneath it.
+    local detailByWidth = 0
+    if width >= 200 * scale then
+        detailByWidth = 3
+    elseif width >= 150 * scale then
+        detailByWidth = 2
+    elseif width >= 90 * scale then
+        detailByWidth = 1
+    end
+    local detailByHeight = 0
+    if rowsOfHeight >= L.tallSurfaceRows then
+        detailByHeight = 3
+    elseif rowsOfHeight >= L.tightSurfaceRows then
+        detailByHeight = 2
+    elseif rowsOfHeight >= 2.2 then
+        detailByHeight = 1
+    end
+    local detailParts = math.min(detailByWidth, detailByHeight)
+
     -- Hourly strip: reserved height grows when the precipitation row is
     -- actually drawn, which is what used to overflow into the daily area.
     local stripH = row * 2.3
@@ -423,6 +405,7 @@ function codes.contentPlan(input)
     return {
         heroMode = heroMode,
         heroHeight = heroH,
+        detailParts = detailParts,
         hourlyCells = hourlyCells,
         hourlyPop = hourlyPop,
         hourlyHeight = showHourly and (hourlyPop and stripHWithPop or stripH) or 0,
