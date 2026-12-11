@@ -866,8 +866,80 @@ void DesktopApp::ReloadItems(bool reloadLayoutFromDisk,
     for (const auto& gp : gridPages_)
         visiblePageIds2.insert(gp.id);
 
+    const auto pendingNewItemFresh =
+        [&](const DesktopItem* candidate) -> bool
+    {
+        if (!pendingNewItemPlacement_) return false;
+        if (pendingNewItemExistingKeys_.contains(
+                ToUpperInvariant(candidate->layoutKey)))
+            return false;
+        return GetTickCount() - pendingNewItemTick_ < 10000;
+    };
+
     for (auto* item : unslotted)
     {
+        // A file just created from the new menu goes under the cursor. When
+        // that cell is taken, the nearest free cell on the same page wins;
+        // only then fall back to the normal search order.
+        if (pendingNewItemFresh(item))
+        {
+            const GridPage* requestedPage =
+                FindGridPage(gridPages_, pendingNewItemCell_.pageId);
+            if (requestedPage)
+            {
+                const GridSpan span{
+                    std::max(1, item->gridSpan.columns),
+                    std::max(1, item->gridSpan.rows)};
+                GridCell cell = pendingNewItemCell_;
+                cell.column = std::clamp(cell.column, 0,
+                    std::max(0, requestedPage->columns - span.columns));
+                cell.row = std::clamp(cell.row, 0,
+                    std::max(0, requestedPage->rows - span.rows));
+                bool placed = false;
+                if (!AreGridSlotsMarked(usedSlots, cell, span))
+                {
+                    placed = true;
+                }
+                else
+                {
+                    int bestDistance = std::numeric_limits<int>::max();
+                    GridCell nearest{};
+                    for (int column = 0;
+                        column + span.columns <= requestedPage->columns;
+                        ++column)
+                    {
+                        for (int row = 0;
+                            row + span.rows <= requestedPage->rows; ++row)
+                        {
+                            GridCell candidate{requestedPage->id, column, row};
+                            if (AreGridSlotsMarked(usedSlots, candidate, span))
+                                continue;
+                            const int dx = column - pendingNewItemCell_.column;
+                            const int dy = row - pendingNewItemCell_.row;
+                            const int distance = dx * dx + dy * dy;
+                            if (distance < bestDistance)
+                            {
+                                bestDistance = distance;
+                                nearest = candidate;
+                            }
+                        }
+                    }
+                    if (bestDistance != std::numeric_limits<int>::max())
+                    {
+                        cell = nearest;
+                        placed = true;
+                    }
+                }
+                if (placed)
+                {
+                    item->gridCell = cell;
+                    MarkGridArea(usedSlots, cell, span);
+                    pendingNewItemPlacement_ = false;
+                    continue;
+                }
+            }
+        }
+
         GridCell freeCell;
         if (TryFindFreeCell(item->gridSpan, usedSlots, freeCell))
         {

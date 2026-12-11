@@ -1987,6 +1987,25 @@ private:
             std::nullopt);
     /** @brief 显示"新建"菜单并执行选择的命令。 @param screenPoint 屏幕坐标 @param targetDir 目标目录 */
     void ShowNewMenuAndInvoke(POINT screenPoint, const std::wstring& targetDir);
+    /**
+     * @brief 把系统"新建"菜单挂成真正的子菜单，鼠标悬停即展开。
+     * @details 背景菜单需要"新建"像"排序方式"一样是级联子菜单，而不是
+     *          点击后才弹出的独立窗口。这里一次性构建 Shell 新建子菜单并
+     *          以 kContextNewMenu 作为该项 ID 插入，保留 IContextMenu 以便
+     *          选中后 InvokeCommand。子命令使用 0x10000 起的私有区间，
+     *          与本机 41000+ 的菜单命令以及 Shell 自身的 1..0x7FFF 都不冲突。
+     * @param parentMenu 要插入子菜单的背景菜单。
+     * @param screenPoint 菜单弹出的屏幕坐标，用于确定新建文件的落点。
+     * @param targetDir 新建文件的目标目录。
+     * @param insertPosition 插入位置（按位置）。
+     * @return 成功时返回 true。
+     */
+    bool AttachShellNewSubmenu(HMENU parentMenu, POINT screenPoint,
+        const std::wstring& targetDir, int insertPosition);
+    /** @brief 执行一个已构建的系统"新建"子菜单命令。 */
+    bool InvokeAttachedShellNewCommand(UINT command);
+    /** @brief 释放背景菜单持有的系统"新建"子菜单。 */
+    void ReleaseShellNewSubmenu();
     /** @brief 显示桌面背景的专用上下文菜单（含新建、显示设置等）。 @param screenPoint 屏幕坐标 */
     void ShowDesktopBackgroundContextMenu(POINT screenPoint);
     /** @brief 为指定路径显示外壳扩展上下文菜单。 @param folderPath 文件夹路径 @param screenPoint 屏幕坐标 */
@@ -3682,6 +3701,18 @@ private:
     bool pageNotifyUseAnimation_ = true;
     bool pageNotifyCompositorDriven_ = false;
     POINT lastContextMenuScreenPoint_{};
+    /**
+     * @brief 新建文件落在右键点击处。
+     * @details 新建菜单弹出时记下点击位置换算出的网格坐标与当时的桌面键
+     *          快照；外壳刷新后 ReloadItems 把快照之外新出现的条目放到该格，
+     *          而不是按名称排序落到第一个空位。超时或落位后清除。
+     */
+    bool pendingNewItemPlacement_ = false;
+    GridCell pendingNewItemCell_{};
+    std::unordered_set<std::wstring> pendingNewItemExistingKeys_;
+    DWORD pendingNewItemTick_ = 0;
+    /** 背景菜单当前挂载的系统"新建"子菜单。 */
+    HMENU shellNewSubmenu_ = nullptr;
     /** @} */
 
     /** @name 控制窗口（托盘图标所有权 + 桌面宿主监听） */

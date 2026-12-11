@@ -3,6 +3,8 @@
 #include "dock_taskbar_diagnostics.h"
 #include "../shell_context_menu_invoke.h"
 #include "../shell_context_menu_site.h"
+#include "../menu_fluent_glyphs.h"
+#include "../widget_package_image_cache.h"
 
 // Shell New menu, desktop host restoration and protected-icon handling.
 
@@ -331,6 +333,31 @@ BOOL DesktopApp::InvokeShellMenuCommand(
 
 void DesktopApp::ShowNewMenuAndInvoke(POINT screenPoint, const std::wstring& targetDir)
 {
+    // Remember where the user right-clicked. Files created by this menu then
+    // land under the cursor instead of the first free cell the reload finds.
+    // Only the desktop itself participates; folder surfaces place their own
+    // entries through the folder placement path.
+    pendingNewItemPlacement_ = false;
+    {
+        wchar_t desktopDir[MAX_PATH]{};
+        if (!targetDir.empty() &&
+            SHGetSpecialFolderPathW(nullptr, desktopDir,
+                CSIDL_DESKTOPDIRECTORY, FALSE) &&
+            CompareStringOrdinal(targetDir.c_str(), -1, desktopDir, -1,
+                TRUE) == CSTR_EQUAL)
+        {
+            POINT clientPoint = screenPoint;
+            ScreenToClient(hwnd_, &clientPoint);
+            const GridCell cell = CellFromPoint(clientPoint);
+            if (!cell.pageId.empty())
+            {
+                pendingNewItemPlacement_ = true;
+                pendingNewItemCell_ = cell;
+                pendingNewItemExistingKeys_ = SnapshotDesktopKeys();
+                pendingNewItemTick_ = GetTickCount();
+            }
+        }
+    }
     ComPtr<IContextMenu> ctxMenu;
     if (FAILED(CoCreateInstance(CLSID_NewMenu, nullptr, CLSCTX_INPROC_SERVER,
         IID_IContextMenu, reinterpret_cast<void**>(ctxMenu.GetAddressOf()))) || !ctxMenu)
@@ -392,6 +419,360 @@ void DesktopApp::ShowNewMenuAndInvoke(POINT screenPoint, const std::wstring& tar
     DestroyMenu(tmpMenu);
     RestoreDesktopWindowLayer();
     RestoreInteractionInputFocus();
+}
+
+
+namespace
+{
+// ── Real file-type icons for the "New" cascade ──────────────────────────
+//
+// The Shell new menu only names its entries after a file extension ("DOC",
+// "PPTX", "XLS"). Drawing one shared document glyph for all of them makes the
+// rows hard to tell apart, while Explorer shows the registered type icon in
+// full colour. Ask the Shell for that icon per extension and hand the pixels
+// to the menu's image path, so every row carries its real, distinguishable
+// icon. Falls back to the shared glyph when no icon is registered.
+
+// Rasterise an HICON into premultiplied BGRA pixels for menu_icon.
+bool IconToPixels(HICON icon, int size, std::vector<std::uint8_t>& pixels)
+{
+    if (!icon || size <= 0) return false;
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = size;
+    info.bmiHeader.biHeight = -size;   // top-down
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void* raw = nullptr;
+    HBITMAP dib = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &raw,
+        nullptr, 0);
+    if (!dib || !raw)
+    {
+        if (dib) DeleteObject(dib);
+        return false;
+    }
+    bool ok = false;
+    if (HDC dc = CreateCompatibleDC(nullptr))
+    {
+        HGDIOBJ previous = SelectObject(dc, dib);
+        std::memset(raw, 0, static_cast<size_t>(size) * size * 4);
+        ok = DrawIconEx(dc, 0, 0, icon, size, size, 0, nullptr,
+            DI_NORMAL) != FALSE;
+        SelectObject(dc, previous);
+        DeleteDC(dc);
+    }
+    if (ok)
+    {
+        const auto* source = static_cast<const std::uint8_t*>(raw);
+        pixels.assign(source,
+            source + static_cast<size_t>(size) * size * 4);
+        // The Shell hands back straight alpha; the menu blends premultiplied.
+        for (size_t offset = 0; offset + 3 < pixels.size(); offset += 4)
+        {
+            const unsigned alpha = pixels[offset + 3];
+            for (size_t channel = 0; channel < 3; ++channel)
+                pixels[offset + channel] = static_cast<std::uint8_t>(
+                    (pixels[offset + channel] * alpha + 127) / 255);
+        }
+    }
+    DeleteObject(dib);
+    return ok;
+}
+
+// Source resolution for menu icons. Rasterising a Shell icon straight into
+// the final 18 px slot made low-resolution types (their registered icon only
+// carries a 16 px image) look thin and half-drawn, so capture at a fixed
+// larger size and let the menu's scaler reduce it with interpolation.
+constexpr int kIconSourcePixels = 32;
+
+// Build the icon for one extension through the Shell association database.
+bool LoadTypeIconPixels(const std::wstring& extension,
+    std::vector<std::uint8_t>& pixels)
+{
+    if (extension.size() < 2 || extension[0] != L'.') return false;
+    // A synthetic path is enough: SHGFI_USEFILEATTRIBUTES resolves the icon
+    // from the extension alone, exactly as Explorer's own New menu does, and
+    // no such file has to exist on disk.
+    const std::wstring probePath = L"C:\\__SnowDesktopType__" + extension;
+    SHFILEINFOW info{};
+    if (!SHGetFileInfoW(probePath.c_str(), FILE_ATTRIBUTE_NORMAL, &info,
+            sizeof(info),
+            SHGFI_ICON | SHGFI_USEFILEATTRIBUTES | SHGFI_LARGEICON) ||
+        !info.hIcon)
+        return false;
+    const bool ok = IconToPixels(info.hIcon, kIconSourcePixels, pixels);
+    DestroyIcon(info.hIcon);
+    return ok;
+}
+
+// Same treatment for the two Shell-defined entries: a directory for "folder"
+// and a synthetic .lnk for "shortcut". Using the registered icons keeps every
+// row in one visual language instead of mixing colour bitmaps with
+// monochrome Fluent glyphs.
+bool LoadShellEntryPixels(bool directory, std::vector<std::uint8_t>& pixels)
+{
+    const std::wstring probePath = directory
+        ? L"C:\\__SnowDesktopFolder__"
+        : L"C:\\__SnowDesktopShortcut__.lnk";
+    SHFILEINFOW info{};
+    if (!SHGetFileInfoW(probePath.c_str(),
+            directory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL,
+            &info, sizeof(info),
+            SHGFI_ICON | SHGFI_USEFILEATTRIBUTES | SHGFI_LARGEICON) ||
+        !info.hIcon)
+        return false;
+    const bool ok = IconToPixels(info.hIcon, kIconSourcePixels, pixels);
+    DestroyIcon(info.hIcon);
+    return ok;
+}
+} // namespace
+
+// 系统"新建"级联使用私有命令区间，避开宿主 41000+ 的菜单命令。
+static constexpr UINT kShellNewCommandFirst = 0x10000;
+static constexpr UINT kShellNewCommandLast =
+    kShellNewCommandFirst + 0x7FFE;
+
+bool DesktopApp::AttachShellNewSubmenu(HMENU parentMenu, POINT screenPoint,
+    const std::wstring& targetDir, int insertPosition)
+{
+    // 子菜单的所有权随后交归 parentMenu，这里只清掉上一轮残留的句柄。
+    ReleaseShellNewSubmenu();
+    if (!parentMenu || targetDir.empty()) return false;
+
+    // 记录点击位置，新建出来的文件落到光标处而不是第一个空位。
+    pendingNewItemPlacement_ = false;
+    {
+        POINT clientPoint = screenPoint;
+        ScreenToClient(hwnd_, &clientPoint);
+        const GridCell cell = CellFromPoint(clientPoint);
+        if (!cell.pageId.empty())
+        {
+            pendingNewItemPlacement_ = true;
+            pendingNewItemCell_ = cell;
+            pendingNewItemExistingKeys_ = SnapshotDesktopKeys();
+            pendingNewItemTick_ = GetTickCount();
+        }
+    }
+
+    ComPtr<IContextMenu> ctxMenu;
+    if (FAILED(CoCreateInstance(CLSID_NewMenu, nullptr,
+            CLSCTX_INPROC_SERVER, IID_IContextMenu,
+            reinterpret_cast<void**>(ctxMenu.GetAddressOf()))) || !ctxMenu)
+    {
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    ComPtr<IShellExtInit> shellExtInit;
+    if (FAILED(ctxMenu.As(&shellExtInit)) || !shellExtInit)
+    {
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    if (FAILED(SHParseDisplayName(targetDir.c_str(), nullptr, &pidl,
+            0, nullptr)) || pidl == nullptr)
+    {
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    HRESULT hr = shellExtInit->Initialize(pidl, nullptr, 0);
+    ILFree(pidl);
+    if (FAILED(hr))
+    {
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+
+    HMENU root = CreatePopupMenu();
+    if (!root)
+    {
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    hr = ctxMenu->QueryContextMenu(root, 0, kShellNewCommandFirst,
+        kShellNewCommandLast, CMF_NORMAL);
+    if (FAILED(hr))
+    {
+        DestroyMenu(root);
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    HMENU cascade = GetSubMenu(root, 0);
+    if (!cascade)
+    {
+        DestroyMenu(root);
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    // The Shell new menu fills itself lazily: QueryContextMenu only lays out the
+    // skeleton and the real file-type rows appear once the popup receives
+    // WM_INITMENUPOPUP. A native tracker sends that; rendering the cascade
+    // ourselves does not. Forward the message to the Shell context directly so
+    // the cascade is populated before the custom menu reads it (measured: the
+    // cascade goes from one placeholder row to the full file-type list).
+    {
+        ComPtr<IContextMenu2> messages;
+        if (FAILED(ctxMenu.As(&messages)) || !messages)
+        {
+            DestroyMenu(cascade);
+            DestroyMenu(root);
+            pendingNewItemPlacement_ = false;
+            return false;
+        }
+        messages->HandleMenuMsg(WM_INITMENUPOPUP,
+            reinterpret_cast<WPARAM>(cascade), 0);
+    }
+    // Reject a cascade that still holds nothing but placeholders, so the caller
+    // can fall back to the native popup instead of drawing an empty menu.
+    {
+        bool hasReadableRow = false;
+        for (int index = 0; index < GetMenuItemCount(cascade); ++index)
+        {
+            wchar_t label[256]{};
+            MENUITEMINFOW probe{sizeof(probe)};
+            probe.fMask = MIIM_STRING | MIIM_FTYPE;
+            probe.dwTypeData = label;
+            probe.cch = static_cast<UINT>(std::size(label));
+            if (!GetMenuItemInfoW(cascade, static_cast<UINT>(index), TRUE,
+                    &probe))
+                continue;
+            if (probe.fType & MFT_SEPARATOR) continue;
+            if (label[0] != 0)
+            {
+                hasReadableRow = true;
+                break;
+            }
+        }
+        if (!hasReadableRow)
+        {
+            DestroyMenu(cascade);
+            DestroyMenu(root);
+            pendingNewItemPlacement_ = false;
+            return false;
+        }
+    }
+    // RemoveMenu 只摘除条目，不会销毁子菜单；随后 root 可以安全释放。
+    RemoveMenu(root, 0, MF_BYPOSITION);
+    DestroyMenu(root);
+
+    // Give every row a distinguishable icon, all from the Shell's registered
+    // type icons so folder, shortcut and file types share one visual language.
+    const auto applyShellIcon =
+        [&](UINT command, std::vector<std::uint8_t> pixels) -> bool
+    {
+        if (pixels.empty()) return false;
+        snowdesktop::widget_runtime::PackageImageSource source;
+        source.pixels = std::move(pixels);
+        source.width = static_cast<std::uint32_t>(kIconSourcePixels);
+        source.height = static_cast<std::uint32_t>(kIconSourcePixels);
+        source.stride = static_cast<std::uint32_t>(kIconSourcePixels) * 4;
+        SetMenuItemImage(cascade, command, source);
+        return true;
+    };
+    for (int index = 0; index < GetMenuItemCount(cascade); ++index)
+    {
+        MENUITEMINFOW probe{sizeof(probe)};
+        probe.fMask = MIIM_ID | MIIM_SUBMENU | MIIM_FTYPE;
+        if (!GetMenuItemInfoW(cascade, static_cast<UINT>(index), TRUE,
+                &probe) || (probe.fType & MFT_SEPARATOR))
+            continue;
+        if (probe.hSubMenu) continue;
+        if (probe.wID < kShellNewCommandFirst ||
+            probe.wID > kShellNewCommandLast)
+            continue;
+        char verb[128]{};
+        if (FAILED(ctxMenu->GetCommandString(
+                probe.wID - kShellNewCommandFirst, GCS_VERBA, nullptr,
+                verb, sizeof(verb))))
+            verb[0] = '\0';
+        std::vector<std::uint8_t> pixels;
+        if (lstrcmpiA(verb, "NewFolder") == 0)
+        {
+            if (LoadShellEntryPixels(true, pixels) &&
+                applyShellIcon(probe.wID, std::move(pixels)))
+                continue;
+            SetMenuItemIcon(cascade, probe.wID,
+                snowdesktop::menu_fluent_glyphs::kDesktopFiles,
+                MenuIconFont::FluentRegular);
+            continue;
+        }
+        if (lstrcmpiA(verb, "NewLink") == 0)
+        {
+            if (LoadShellEntryPixels(false, pixels) &&
+                applyShellIcon(probe.wID, std::move(pixels)))
+                continue;
+            SetMenuItemIcon(cascade, probe.wID,
+                snowdesktop::menu_fluent_glyphs::kLinkAdd,
+                MenuIconFont::FluentRegular);
+            continue;
+        }
+        // The verb is the file extension for regular type entries.
+        if (verb[0] == '.' &&
+            LoadTypeIconPixels(Utf8ToWide(verb), pixels) &&
+            applyShellIcon(probe.wID, std::move(pixels)))
+            continue;
+        SetMenuItemIcon(cascade, probe.wID, L"\uF394",
+            MenuIconFont::FluentRegular);
+    }
+
+    ctxMenu.As(&newMenuContextMenu_);
+    MENUITEMINFOW item{sizeof(item)};
+    item.fMask = MIIM_ID | MIIM_SUBMENU | MIIM_STRING | MIIM_STATE;
+    item.wID = kContextNewMenu;
+    item.hSubMenu = cascade;
+    item.dwTypeData = const_cast<wchar_t*>(_LW("app.menu.new"));
+    item.fState = MFS_ENABLED;
+    if (!InsertMenuItemW(parentMenu, static_cast<UINT>(insertPosition), TRUE,
+            &item))
+    {
+        DestroyMenu(cascade);
+        newMenuContextMenu_.Reset();
+        pendingNewItemPlacement_ = false;
+        return false;
+    }
+    shellNewSubmenu_ = cascade;
+    SetMenuItemIcon(parentMenu, kContextNewMenu,
+        snowdesktop::menu_fluent_glyphs::kNewItem,
+        MenuIconFont::FluentRegular);
+    return true;
+}
+
+bool DesktopApp::InvokeAttachedShellNewCommand(UINT command)
+{
+    if (!shellNewSubmenu_ || !newMenuContextMenu_) return false;
+    if (command < kShellNewCommandFirst || command > kShellNewCommandLast)
+        return false;
+    MENUITEMINFOW info{sizeof(info)};
+    info.fMask = MIIM_STATE | MIIM_SUBMENU;
+    if (!GetMenuItemInfoW(shellNewSubmenu_, command, FALSE, &info))
+        return false;
+    if (info.hSubMenu || (info.fState & (MFS_DISABLED | MFS_GRAYED)))
+        return false;
+
+    wchar_t desktopPath[MAX_PATH]{};
+    if (!SHGetSpecialFolderPathW(nullptr, desktopPath,
+            CSIDL_DESKTOPDIRECTORY, FALSE))
+        return false;
+    CMINVOKECOMMANDINFOEX invoke{};
+    invoke.cbSize = sizeof(invoke);
+    invoke.fMask = CMIC_MASK_UNICODE;
+    invoke.hwnd = ShellDialogOwnerHwnd();
+    invoke.lpVerb = MAKEINTRESOURCEA(command - kShellNewCommandFirst);
+    invoke.lpVerbW = MAKEINTRESOURCEW(command - kShellNewCommandFirst);
+    std::string invocationDirectoryA;
+    snowdesktop::SetShellInvocationDirectory(invoke, desktopPath,
+        invocationDirectoryA);
+    invoke.nShow = SW_SHOWNORMAL;
+    InvokeShellMenuCommand(newMenuContextMenu_.Get(), invoke);
+    return true;
+}
+
+void DesktopApp::ReleaseShellNewSubmenu()
+{
+    // 子菜单是 parentMenu 的子项，随 parentMenu 一起销毁；这里只放弃引用。
+    shellNewSubmenu_ = nullptr;
+    newMenuContextMenu_.Reset();
 }
 
 /**

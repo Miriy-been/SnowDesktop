@@ -1444,9 +1444,20 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
         HasPasteableFileClipboardData()
             ? MF_STRING : MF_STRING | MF_GRAYED,
         kContextPasteCommand, _LW("app.menu.paste"));
-    AppendMenuW(menu, MF_STRING, kContextNewMenu, _LW("app.menu.new"));
+    // 「新建」是真正的级联子菜单（悬停展开），内容来自系统新建菜单。
+    // 位置在顶部快捷区之下、正文首项，与官方菜单一致。
+    {
+        wchar_t newMenuTargetDir[MAX_PATH]{};
+        bool attached = false;
+        if (SHGetSpecialFolderPathW(nullptr, newMenuTargetDir,
+                CSIDL_DESKTOPDIRECTORY, FALSE))
+            attached = AttachShellNewSubmenu(menu, screenPoint,
+                newMenuTargetDir, GetMenuItemCount(menu));
+        if (!attached)
+            AppendMenuW(menu, MF_STRING | MF_GRAYED, kContextNewMenu,
+                _LW("app.menu.new"));
+    }
     AppendMenuW(menu, MF_STRING, kContextRefreshCommand, _LW("app.menu.refresh"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextMoreCommand, _LW("app.menu.more_options"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
@@ -1810,13 +1821,9 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextSettingsCommand, _LW("app.menu.settings"));
 
-    SetMenuItemIcon(menu, kContextNewMenu,
-        snowdesktop::menu_fluent_glyphs::kNewItem,
-        MenuIconFont::FluentRegular);
     SetMenuItemIcon(menu, kContextRefreshCommand, L"");
     SetMenuItemIcon(menu, kContextPasteCommand, L"");
     SetMenuItemQuickAction(menu, kContextPasteCommand);
-    SetMenuItemQuickAction(menu, kContextNewMenu);
     SetMenuItemQuickAction(menu, kContextRefreshCommand);
     SetMenuItemIcon(menu, kContextMoreCommand,
         snowdesktop::menu_fluent_glyphs::kMoreOptions,
@@ -2108,6 +2115,11 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
         previewWidgetMenuItem, searchLuaWidgets, collectRightLabels);
     previewWindow.Close();
 
+    // 级联子菜单随 menu 一起销毁，因此必须在拆菜单之前执行选中的 Shell
+    // 新建命令，否则 GetMenuItemInfoW 会落到已失效的句柄上。
+    const bool invokedShellNew = InvokeAttachedShellNewCommand(command);
+    ReleaseShellNewSubmenu();
+
     if (sortMenu) DestroyMenu(sortMenu);
     if (widgetMenu) DestroyMenu(widgetMenu);
     if (displaySettingsMenu) DestroyMenu(displaySettingsMenu);
@@ -2120,6 +2132,13 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
     {
         RestoreDesktopWindowLayer();
         ApplyWidgetPreviewSettings(screenPoint, *previewApply);
+        return;
+    }
+
+    if (invokedShellNew)
+    {
+        RequestShellRefresh();
+        RestoreInteractionInputFocus();
         return;
     }
 
@@ -2162,15 +2181,10 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
             (void)OpenSteamWorkshop();
             break;
         case kContextNewMenu:
-        {
-            wchar_t desktopPath[MAX_PATH]{};
-            if (SHGetSpecialFolderPathW(nullptr, desktopPath, CSIDL_DESKTOPDIRECTORY, FALSE))
-            {
-                ShowNewMenuAndInvoke(screenPoint, desktopPath);
-                RequestShellRefresh();
-            }
+            // 「新建」现在是级联子菜单，选中项由
+            // InvokeAttachedShellNewCommand 处理；走到这里说明子菜单
+            // 挂载失败且该项已置灰。
             break;
-        }
         case kContextPasteCommand:
             PasteClipboardToDesktop();
             break;
