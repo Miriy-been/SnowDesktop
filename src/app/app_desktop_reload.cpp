@@ -779,7 +779,6 @@ void DesktopApp::ReloadItems(bool reloadLayoutFromDisk,
     RefreshCollectedKeysCache();
     if (!generalSettings_.dockEnabled && !dockEntries_.empty())
         RestoreDockEntriesToDesktop();
-    ApplyAutoCollectFileCategoryWidgets();
     if (snapshot) snapshot->modelMs = GetTickCount64() - stageStarted;
     stageStarted = GetTickCount64();
 
@@ -1033,6 +1032,11 @@ void DesktopApp::ReloadItems(bool reloadLayoutFromDisk,
     LayoutItems();
     ApplyPendingPlacement();
     UpdateCutState();
+
+    // 自动收集必须在图标落位之后：收集只按“组件自身所在页”取图标，
+    // 而新文件要到上面的分配步骤才有确定的 gridCell.pageId。这里仍在
+    // RebuildContainersAndItems 之前，所以本轮被收走的图标不会画到桌面。
+    ApplyAutoCollectFileCategoryWidgets();
 
     // Prune desktop-backed widget itemKeys that no longer exist (file was deleted from outside).
     // FolderMapping keys are mapped-folder paths, not desktop layout keys.

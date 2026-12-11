@@ -2127,6 +2127,24 @@ private:
     const GridPage* GridPageFromPoint(POINT point) const;
     /** @brief 根据屏幕坐标定位网格页面（通过 MonitorFromPoint 匹配）。 */
     const GridPage* GridPageFromScreenPoint(POINT screenPoint) const;
+    /**
+     * @brief 解析组件所在页面的 ID（不依赖鼠标位置）。
+     * @param widgetIndex 组件索引
+     * @return 页面 ID；组件没有有效桌面页（Dock、未落位）时返回空串
+     *
+     * 被收纳进文件组的子来源没有自己的有效格位，改用组的页面。
+     */
+    std::wstring ResolveWidgetPageId(size_t widgetIndex) const;
+    /**
+     * @brief 解析组件收集桌面项的作用域页面。
+     * @param widgetIndex 组件索引
+     * @param screenPoint 菜单锚点屏幕坐标，用于组件不在桌面页时兜底
+     * @return 作用域页面 ID；无法确定时返回空串（表示不限制页面）
+     *
+     * 桌面文件分类只收集自己所在页的图标，其他页面的图标留在原页。
+     */
+    std::wstring ResolveCollectScopePageId(
+        size_t widgetIndex, POINT screenPoint) const;
     /** @brief 调整网格行数。 @param delta 行数增量 */
     void AdjustGridRows(int delta);
     /** @brief 调整网格列数。 @param delta 列数增量 */
@@ -3008,10 +3026,12 @@ private:
      * @brief 收集文件分类部件中的项。
      * @param widgetIndex 部件索引
      * @param persist 是否持久化
+     * @param scopePageId 收集作用域页；为空时收集所有页面
      * @return 操作是否成功
      */
-    bool CollectFileCategoryWidget(size_t widgetIndex, bool persist);
-    /** @brief 对所有标记为自动收集的文件分类部件执行收集。 */
+    bool CollectFileCategoryWidget(size_t widgetIndex, bool persist,
+        const std::wstring& scopePageId);
+    /** @brief 对所有标记为自动收集的文件分类部件执行收集（各自按所在页收集）。 */
     void ApplyAutoCollectFileCategoryWidgets();
     /** @brief 确保只有一个自动收集的文件分类部件处于激活状态。 @param activeWidgetIndex 当前激活的部件索引 */
     void EnforceSingleAutoCollectFileCategory(size_t activeWidgetIndex);

@@ -209,19 +209,60 @@ void DesktopApp::RefreshFolderMappingWidget(size_t widgetIndex)
 }
 
 /**
+ * @brief 解析组件所在页面的 ID（不依赖鼠标位置）。
+ * @param widgetIndex 组件索引。
+ * @return 页面 ID；组件没有有效桌面页时返回空串。
+ */
+std::wstring DesktopApp::ResolveWidgetPageId(size_t widgetIndex) const
+{
+    if (widgetIndex >= widgets_.size()) return {};
+    std::wstring pageId = widgets_[widgetIndex].gridCell.pageId;
+    if (IsGroupedWidget(widgets_[widgetIndex]))
+    {
+        // 收纳进文件组的子来源没有自己的有效格位，页面跟组走。
+        const size_t groupIndex =
+            FindFileGroupIndexForChild(widgets_[widgetIndex].id);
+        if (groupIndex < widgets_.size())
+            pageId = widgets_[groupIndex].gridCell.pageId;
+    }
+    if (pageId.empty() || pageId == kDockPageId) return {};
+    return pageId;
+}
+
+/**
+ * @brief 解析组件收集桌面项的作用域页面。
+ * @param widgetIndex 组件索引。
+ * @param screenPoint 菜单锚点屏幕坐标，用于组件不在桌面页时兜底。
+ * @return 作用域页面 ID；无法确定时返回空串（表示不限制页面）。
+ */
+std::wstring DesktopApp::ResolveCollectScopePageId(
+    size_t widgetIndex, POINT screenPoint) const
+{
+    std::wstring pageId = ResolveWidgetPageId(widgetIndex);
+    if (!pageId.empty()) return pageId;
+    // Dock 中的来源组件没有自己的桌面页：退回操作点所在的页面。
+    if (const GridPage* page = GridPageFromScreenPoint(screenPoint))
+        pageId = page->id;
+    if (pageId == kDockPageId) pageId.clear();
+    return pageId;
+}
+
+/**
  * @brief 收集桌面文件到文件分类组件中。
  * @param widgetIndex 组件索引。
  * @param persist 是否立即持久化布局。
+ * @param scopePageId 收集作用域页；为空时收集所有页面。
  * @return 有变化返回 true。
  */
-bool DesktopApp::CollectFileCategoryWidget(size_t widgetIndex, bool persist)
+bool DesktopApp::CollectFileCategoryWidget(size_t widgetIndex, bool persist,
+    const std::wstring& scopePageId)
 {
     if (widgetIndex >= widgets_.size() ||
         widgets_[widgetIndex].type != DesktopWidgetType::FileCategories)
         return false;
 
     FileCategories collector(&widgets_[widgetIndex], this);
-    bool changed = collector.CollectTopLevelDesktopItems();
+    bool changed = collector.CollectTopLevelDesktopItems(scopePageId);
     if (!changed) return false;
     RefreshCollectedKeysCache();
 
@@ -250,6 +291,9 @@ void DesktopApp::EnforceSingleAutoCollectFileCategory(size_t activeWidgetIndex)
 
 /**
  * @brief 应用所有开启了 autoCollect 的文件分类组件的自动收集。
+ *
+ * 每个自动收集组件只收集自己所在页面的图标。调用方必须保证图标已经
+ * 落位（gridCell.pageId 有效），否则新文件会被本轮漏收。
  */
 void DesktopApp::ApplyAutoCollectFileCategoryWidgets()
 {
@@ -272,7 +316,7 @@ void DesktopApp::ApplyAutoCollectFileCategoryWidgets()
     }
     RefreshCollectedKeysCache();
     if (active != static_cast<size_t>(-1))
-        CollectFileCategoryWidget(active, false);
+        CollectFileCategoryWidget(active, false, ResolveWidgetPageId(active));
 }
 
 // ── 组件创建辅助函数 ──────────────────────────────────

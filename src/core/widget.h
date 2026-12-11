@@ -544,7 +544,13 @@ public:
             SurfaceForWidgetType(
                 DesktopWidgetType::FileCategories);
     }
-    bool CollectTopLevelDesktopItems();
+    /**
+     * @brief 收集桌面项目中可收录的项到本组件的 itemKeys 中。
+     * @param scopePageId 收集作用域页；为空时保留旧行为（收集所有页面）。
+     * @return 有新项加入时返回 true。
+     */
+    bool CollectTopLevelDesktopItems(
+        const std::wstring& scopePageId = L"");
     bool PruneUncollectableItems();
     std::vector<std::unique_ptr<Slot>> BuildSlots() override;
     void OnItemsDropped(const std::vector<Item*>& sourceItems, Container* origin,

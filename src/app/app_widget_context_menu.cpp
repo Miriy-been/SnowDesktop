@@ -1089,7 +1089,9 @@ void DesktopApp::ShowWidgetContextMenu(
             EnforceSingleAutoCollectFileCategory(
                 effectiveSourceIndex);
             CollectFileCategoryWidget(
-                effectiveSourceIndex, false);
+                effectiveSourceIndex, false,
+                ResolveCollectScopePageId(
+                    effectiveSourceIndex, screenPoint));
         }
         RebuildContainersAndItems();
         SaveLayoutSlots();
@@ -1211,7 +1213,9 @@ void DesktopApp::ShowWidgetContextMenu(
         break;
     case kContextWidgetManualCollect:
         if (!CollectFileCategoryWidget(
-                effectiveSourceIndex, true))
+                effectiveSourceIndex, true,
+                ResolveCollectScopePageId(
+                    effectiveSourceIndex, screenPoint)))
             MessageBeep(MB_ICONINFORMATION);
         break;
     case kContextWidgetRename:

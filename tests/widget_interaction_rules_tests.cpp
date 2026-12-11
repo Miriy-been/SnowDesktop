@@ -9,6 +9,7 @@
 #include "pending_drop_rules.h"
 #include "list_detail_rules.h"
 #include "popup_icon_load_rules.h"
+#include "collect_scope_rules.h"
 
 #include <algorithm>
 #include <deque>
@@ -1166,6 +1167,24 @@ void TestScrollbarThumbDragging()
         "compact scrollbars keep their thumb inside the available track");
 }
 
+void TestCollectScopeRules()
+{
+    namespace scope = snowdesktop::collect_scope_rules;
+    Check(scope::MatchesScope(L"__page:1", L"__page:1"),
+        "a desktop item on the widget page is collected");
+    Check(!scope::MatchesScope(L"__page:1", L"__page:2"),
+        "an item on another page stays on that page");
+    Check(scope::MatchesScope(L"", L"__page:2"),
+        "an empty scope keeps the legacy collect-everything behaviour");
+    Check(!scope::MatchesScope(L"__page:1", L""),
+        "an unslotted item is not collected until it has a page");
+    Check(scope::MatchesScope(L"", L""),
+        "without a scope page the legacy behaviour is unchanged");
+    Check(!scope::MatchesScope(L"__page:1", kDockPageId) &&
+            !scope::MatchesScope(L"", kDockPageId),
+        "Dock pseudo-page entries are never collected");
+}
+
 void TestListDetailRules()
 {
     namespace details = snowdesktop::list_detail_rules;
@@ -1332,6 +1351,7 @@ int main()
     TestNestedWidgetScrolling();
     TestScrollbarThumbDragging();
     TestListDetailRules();
+    TestCollectScopeRules();
     if (failures != 0)
     {
         std::cerr << failures

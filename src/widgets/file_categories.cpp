@@ -16,6 +16,7 @@
 #include "search_match.h"
 #include "widget_chrome_rules.h"
 #include "widget_preview_scene.h"
+#include "../collect_scope_rules.h"
 #include "../menu_fluent_glyphs.h"
 #include "../item_render_layer_rules.h"
 #include "../widget_item_layout.h"
@@ -486,11 +487,13 @@ std::wstring FileCategories::GetCategoryDisplayLabel(const std::wstring& categor
 /**
  * @brief 收集顶级桌面项目中可收录的项到 widget 的 itemKeys 中。
  *        跳过已在其他组件中的项目以及已存在的 key。
+ * @param scopePageId 收集作用域页；为空时收集所有页面（旧行为）。
  * @return true 如果至少新增了一个项目；false 如果没有变化或参数无效。
  *
  * 收集完成后会重置滚动偏移并更新激活分类。
  */
-bool FileCategories::CollectTopLevelDesktopItems()
+bool FileCategories::CollectTopLevelDesktopItems(
+    const std::wstring& scopePageId)
 {
     if (!data_ || !app_) return false;
 
@@ -502,6 +505,9 @@ bool FileCategories::CollectTopLevelDesktopItems()
     for (const auto& item : app_->GetDesktopItems())
     {
         if (!IsCollectable(app_, item) || app_->IsItemInAnyWidget(item))
+            continue;
+        if (!snowdesktop::collect_scope_rules::MatchesScope(
+                scopePageId, item.gridCell.pageId))
             continue;
 
         std::wstring key = ToUpperInvariant(item.layoutKey);
