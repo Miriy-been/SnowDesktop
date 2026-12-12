@@ -1647,5 +1647,7 @@
   "zone.glyph.play": "Freizeit",
   "zone.glyph.tools": "Werkzeuge",
   "zone.glyph.important": "Wichtig",
-  "zone.glyph.none": "Kein Symbol"
+  "zone.glyph.none": "Kein Symbol",
+  "zone.opacity": "Deckkraft",
+  "zone.opacity.follow": "Wie Farbe"
 }

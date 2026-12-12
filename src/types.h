@@ -114,8 +114,11 @@ struct DesktopZone
     GridSpan gridSpan;
     /// 表面处理：1 浅色磨砂，2 深色磨砂，3 纯色，4 亚克力。
     int material = 1;
-    /// 颜色身份：0 默认调色板，1..N 对应 zone-style.json 的 accents[]。
+    /// 颜色身份：0 按页内次序自动分配，1..6 对应 accents[]。
     int accent = 0;
+    /// 面板不透明度百分比：0 跟随配色（受 panel.opacity 系数影响），
+    /// 1..100 显式指定，优先于配色与全局系数。
+    int panelOpacity = 0;
     /// 0 胶囊标题，1 纯文字，2 无标题。
     int titleStyle = 0;
     bool locked = false;

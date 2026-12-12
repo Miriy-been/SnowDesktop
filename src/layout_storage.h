@@ -101,6 +101,7 @@ struct ZoneRecord
     std::string glyph;
     int material = 1;
     int accent = 0;
+    int panelOpacity = 0;
     int titleStyle = 0;
     bool locked = false;
 };

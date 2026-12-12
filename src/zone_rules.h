@@ -74,6 +74,44 @@ constexpr int AutoAccentForOrdinal(int ordinal) noexcept
 }
 
 /**
+ * 分区面板不透明度的按分区覆盖值。
+ *
+ * 0 表示「跟随配色」：使用 accents[] 中该配色的 panelAlpha，再乘以
+ * zone-style.json 的 panel.opacity 全局系数。1..100 表示显式的百分比
+ * 不透明度，直接生效，不再受配色与全局系数影响——这样两处设置不会互相
+ * 覆盖：显式值优先，未显式指定时才是配色基准 × 全局系数。
+ */
+inline constexpr int kPanelOpacityFollow = 0;
+inline constexpr int kPanelOpacityMax = 100;
+
+/** @brief 把任意取值收敛到合法的按分区不透明度。 */
+constexpr int NormalizePanelOpacity(int value) noexcept
+{
+    return std::clamp(value, kPanelOpacityFollow, kPanelOpacityMax);
+}
+
+/**
+ * @brief 计算最终生效的面板不透明度。
+ *
+ * @param zonePercent    按分区覆盖值；0 表示跟随配色。
+ * @param accentAlpha    该配色自带的 panelAlpha。
+ * @param globalOpacity  zone-style.json 的 panel.opacity 全局系数。
+ */
+constexpr float ResolvePanelAlpha(int zonePercent, float accentAlpha,
+    float globalOpacity) noexcept
+{
+    if (zonePercent > kPanelOpacityFollow)
+    {
+        const float percent = static_cast<float>(
+            NormalizePanelOpacity(zonePercent));
+        return std::clamp(percent / 100.0f, 0.0f, 1.0f);
+    }
+    const float scaled = accentAlpha * (globalOpacity >= 0.0f
+        ? globalOpacity : 1.0f);
+    return std::clamp(scaled, 0.0f, 1.0f);
+}
+
+/**
  * @brief 标题图标的预设清单。
  *
  * 这些是标准 emoji 字符，由 Segoe UI Emoji 以彩色位图绘制，因此不需要

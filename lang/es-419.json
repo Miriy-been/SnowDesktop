@@ -1647,5 +1647,7 @@
   "zone.glyph.play": "Ocio",
   "zone.glyph.tools": "Herramientas",
   "zone.glyph.important": "Importante",
-  "zone.glyph.none": "Sin icono"
+  "zone.glyph.none": "Sin icono",
+  "zone.opacity": "Opacidad",
+  "zone.opacity.follow": "Según el color"
 }

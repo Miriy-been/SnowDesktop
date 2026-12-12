@@ -230,6 +230,7 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     HMENU titleStyleMenu = CreatePopupMenu();
     HMENU accentMenu = CreatePopupMenu();
     HMENU glyphMenu = CreatePopupMenu();
+    HMENU opacityMenu = CreatePopupMenu();
     if (materialMenu)
     {
         const struct
@@ -346,6 +347,31 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
         AppendMenuW(menu, MF_POPUP,
             reinterpret_cast<UINT_PTR>(glyphMenu), _LW("zone.glyph"));
     }
+    if (opacityMenu)
+    {
+        // Preset steps keep the menu a single click away while still covering
+        // everything from barely visible to nearly opaque.
+        const int steps[] = { 5, 10, 20, 40, 65, 90 };
+        const int current =
+            snowdesktop::zone_rules::NormalizePanelOpacity(zone.panelOpacity);
+        AppendMenuW(opacityMenu,
+            current == snowdesktop::zone_rules::kPanelOpacityFollow
+                ? (MF_STRING | MF_CHECKED) : MF_STRING,
+            kContextZoneOpacityFollow, _LW("zone.opacity.follow"));
+        AppendMenuW(opacityMenu, MF_SEPARATOR, 0, nullptr);
+        UINT command = kContextZoneOpacityFirst;
+        for (const int step : steps)
+        {
+            UINT flags = MF_STRING;
+            if (current == step) flags |= MF_CHECKED;
+            wchar_t label[32]{};
+            swprintf_s(label, L"%d%%", step);
+            AppendMenuW(opacityMenu, flags, command, label);
+            ++command;
+        }
+        AppendMenuW(menu, MF_POPUP,
+            reinterpret_cast<UINT_PTR>(opacityMenu), _LW("zone.opacity"));
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextZoneRename, _LW("zone.rename"));
     AppendMenuW(menu, zone.locked ? MF_STRING : MF_STRING,
@@ -376,6 +402,9 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     if (glyphMenu)
         SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(glyphMenu),
             L"\uF3A5", MenuIconFont::FluentRegular);
+    if (opacityMenu)
+        SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(opacityMenu),
+            L"\uF4A3", MenuIconFont::FluentRegular);
     SetMenuItemIcon(menu, kContextZoneRename, L"\U000F0A39",
         MenuIconFont::FluentRegular);
     if (hasMembers)
@@ -430,6 +459,10 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     case kContextZoneGlyphClear:
         SetZoneGlyph(zoneIndex, std::wstring());
         break;
+    case kContextZoneOpacityFollow:
+        SetZonePanelOpacity(zoneIndex,
+            snowdesktop::zone_rules::kPanelOpacityFollow);
+        break;
     default:
         if (command >= kContextZoneAccentFirst &&
             command <= kContextZoneAccentLast)
@@ -443,6 +476,15 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
             SetZoneGlyph(zoneIndex, std::wstring(
                 snowdesktop::zone_rules::GlyphPreset(
                     static_cast<int>(command - kContextZoneGlyphFirst))));
+        }
+        else if (command >= kContextZoneOpacityFirst &&
+            command <= kContextZoneOpacityLast)
+        {
+            static constexpr int kSteps[] = { 5, 10, 20, 40, 65, 90 };
+            const std::size_t stepIndex = static_cast<std::size_t>(
+                command - kContextZoneOpacityFirst);
+            if (stepIndex < std::size(kSteps))
+                SetZonePanelOpacity(zoneIndex, kSteps[stepIndex]);
         }
         break;
     }

@@ -166,6 +166,10 @@ Tokens::Tokens()
     title.glyphSize = 15.0f;
     title.glyphGap = 6.0f;
     title.textAlpha = 0.95f;
+    // 默认把胶囊放在面板上方外侧，避免压住第一行图标。
+    title.placement = 1;
+    // 1.0 表示完全采用 accents[] 每套配色自带的 panelAlpha。
+    panel.opacity = 1.0f;
 
     // 默认调色板。六套色相彼此拉开，同时都压低饱和度：面板底色几乎透明，
     // 颜色身份主要由标题胶囊承担，因此即使并排也不会互相打架。
@@ -334,6 +338,13 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
             decoded.title.glyphGap, 0.0f, 32.0f);
         decoded.title.textAlpha = ReadFloat(*title, "textAlpha",
             decoded.title.textAlpha, 0.0f, 1.0f);
+        decoded.title.placement = ReadInt(*title, "placement",
+            decoded.title.placement, 0, 1);
+    }
+    if (const JsonValue* panel = root.Find("panel"); panel && panel->IsObject())
+    {
+        decoded.panel.opacity = ReadFloat(*panel, "opacity",
+            decoded.panel.opacity, 0.0f, 2.0f);
     }
     // 索引 0 只是数组占位；材质编号从 1 开始，因此不再镜像。
     out = decoded;
@@ -449,14 +460,18 @@ std::string DefaultJson()
         "    \"backgroundAlpha\": %.3f, \"cornerRatio\": %.3f,"
         " \"offsetY\": %.1f,\n"
         "    \"glyphSize\": %.1f, \"glyphGap\": %.1f,"
-        " \"textAlpha\": %.3f\n"
+        " \"textAlpha\": %.3f, \"placement\": %d\n"
+        "  },\n"
+        "  \"panel\": {\n"
+        "    \"opacity\": %.2f\n"
         "  }\n"
         "}\n",
         defaults.title.height, defaults.title.paddingX,
         defaults.title.fontSize, defaults.title.backgroundAlpha,
         defaults.title.cornerRatio, defaults.title.offsetY,
         defaults.title.glyphSize, defaults.title.glyphGap,
-        defaults.title.textAlpha);
+        defaults.title.textAlpha, defaults.title.placement,
+        defaults.panel.opacity);
     text += tail;
     return text;
 }

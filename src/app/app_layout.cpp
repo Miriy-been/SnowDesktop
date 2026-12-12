@@ -638,6 +638,9 @@ void DesktopApp::LoadLayoutSlots()
             saved.material);
         zone.accent = snowdesktop::zone_rules::NormalizeAccent(
             saved.accent);
+        zone.panelOpacity =
+            snowdesktop::zone_rules::NormalizePanelOpacity(
+                saved.panelOpacity);
         zone.titleStyle = snowdesktop::zone_rules::NormalizeTitleStyle(
             saved.titleStyle);
         zone.locked = saved.locked;
@@ -1123,6 +1126,7 @@ bool DesktopApp::SaveLayoutSlots()
              << "\", \"glyph\": \"" << JsonEscapeUtf8(zone.glyph)
              << "\", \"material\": " << zone.material
              << ", \"accent\": " << zone.accent
+             << ", \"panelOpacity\": " << zone.panelOpacity
              << ", \"titleStyle\": " << zone.titleStyle
              << ", \"locked\": " << (zone.locked ? "true" : "false")
              << " }";

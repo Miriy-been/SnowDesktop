@@ -63,6 +63,12 @@ struct TitleToken
     float cornerRatio = 0.5f;
     /** 标题与面板上边缘的距离（CU）。 */
     float offsetY = 8.0f;
+    /**
+     * 标题胶囊相对面板的纵向位置：
+     * 0 面板内部（旧行为，会压住第一行图标），
+     * 1 面板上方外侧（默认，无论图标大小都不遮挡）。
+     */
+    int placement = 1;
     /** 标题图标字号（CU）；0 表示不显示图标。 */
     float glyphSize = 15.0f;
     /** 图标与文字之间的间距（CU）。 */
@@ -103,6 +109,19 @@ struct AccentToken
     float borderAlpha = 0.30f;
 };
 
+/**
+ * @brief 面板不透明度的全局设置。
+ *
+ * `opacity` 是倍数系数，作用在 accents[] 每套配色自带的 panelAlpha 上：
+ * 配色决定「这套色有多实」，本系数决定「整体再压多少」。按分区的显式
+ * 不透明度（DesktopZone::panelOpacity > 0）优先于两者。
+ */
+struct PanelToken
+{
+    /** 全局不透明度系数（0-2）；1 表示完全采用配色自带的值。 */
+    float opacity = 1.0f;
+};
+
 /** 面板相对网格跨度矩形的内缩（CU）。 */
 inline constexpr float kPanelInsetCu = 3.0f;
 /** 右下手柄命中边长（CU）。 */
@@ -129,6 +148,7 @@ struct Tokens
     std::array<MaterialToken, kMaterialCount> materials{};
     std::array<AccentToken, kAccentCount> accents{};
     TitleToken title{};
+    PanelToken panel{};
 
     Tokens();
 };

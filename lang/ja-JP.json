@@ -1647,5 +1647,7 @@
   "zone.glyph.play": "娯楽",
   "zone.glyph.tools": "ツール",
   "zone.glyph.important": "重要",
-  "zone.glyph.none": "アイコンなし"
+  "zone.glyph.none": "アイコンなし",
+  "zone.opacity": "不透明度",
+  "zone.opacity.follow": "カラーに合わせる"
 }

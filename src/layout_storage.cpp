@@ -539,6 +539,8 @@ bool DecodeZones(const JsonValue& root, Document& document,
                 record.material, nullptr) ||
             !ReadOptionalInteger(object, "accent", path + ".accent",
                 record.accent, nullptr) ||
+            !ReadOptionalInteger(object, "panelOpacity",
+                path + ".panelOpacity", record.panelOpacity, nullptr) ||
             !ReadInteger(object, "titleStyle", path + ".titleStyle",
                 record.titleStyle, nullptr) ||
             !ReadBoolean(object, "locked", path + ".locked",

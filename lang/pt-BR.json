@@ -1647,5 +1647,7 @@
   "zone.glyph.play": "Lazer",
   "zone.glyph.tools": "Ferramentas",
   "zone.glyph.important": "Importante",
-  "zone.glyph.none": "Sem ícone"
+  "zone.glyph.none": "Sem ícone",
+  "zone.opacity": "Opacidade",
+  "zone.opacity.follow": "Seguir a cor"
 }

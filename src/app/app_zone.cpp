@@ -35,6 +35,35 @@ std::wstring DesktopApp::GenerateZoneId() const
     }
 }
 
+/**
+ * @brief 测量标题图标实际需要的宽度（物理像素）。
+ *
+ * emoji 的实际推进宽度通常大于 glyphSize 指定的字号，固定按字号分配绘制
+ * 矩形会把图标右侧裁掉。这里用真实的文字布局测量，并至少保留字号宽度。
+ */
+int DesktopApp::MeasureZoneGlyphWidth(const std::wstring& glyph,
+    float scale) const
+{
+    const auto& title = snowdesktop::zone_style::Current().title;
+    if (glyph.empty() || title.glyphSize <= 0.0f) return 0;
+    const int nominal = std::max(1, static_cast<int>(
+        std::lround(title.glyphSize * scale)));
+    IDWriteTextFormat* format = GetZoneGlyphTextFormat();
+    if (!format || !dwriteFactory_) return nominal;
+    ComPtr<IDWriteTextLayout> measure;
+    if (FAILED(dwriteFactory_->CreateTextLayout(
+            glyph.c_str(), static_cast<UINT32>(glyph.size()), format,
+            400.0f, 400.0f, &measure)) || !measure)
+        return nominal;
+    DWRITE_TEXT_METRICS metrics{};
+    if (FAILED(measure->GetMetrics(&metrics))) return nominal;
+    const int measured = static_cast<int>(std::ceil(
+        metrics.widthIncludingTrailingWhitespace > 0.0f
+            ? metrics.widthIncludingTrailingWhitespace
+            : metrics.width));
+    return std::max(nominal, measured);
+}
+
 RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
 {
     if (IsRectEmptyRect(zone.bounds)) return {};
@@ -71,8 +100,7 @@ RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
     int glyphWidth = 0;
     if (!zone.glyph.empty() && title.glyphSize > 0.0f)
     {
-        glyphWidth = std::max(1, static_cast<int>(
-            std::lround(title.glyphSize * scale)));
+        glyphWidth = MeasureZoneGlyphWidth(zone.glyph, scale);
         if (!zone.title.empty())
             glyphWidth += std::max(0, static_cast<int>(
                 std::lround(title.glyphGap * scale)));
@@ -82,7 +110,13 @@ RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
         height,
         padX * 2 + glyphWidth + static_cast<int>(std::lround(textWidth)));
     const int left = zone.bounds.left + inset;
-    const int top = zone.bounds.top + inset + offsetY;
+    // placement 1 puts the pill fully above the panel, so it can never overlap
+    // the first icon row regardless of glyphSize/glyphGap. placement 0 keeps the
+    // legacy inside-the-panel position.
+    const int panelTop = static_cast<int>(zone.bounds.top);
+    const int top = title.placement >= 1
+        ? std::max(0, panelTop + inset - height - offsetY)
+        : panelTop + inset + offsetY;
     return MakeRect(left, top, left + width, top + height);
 }
 
@@ -390,6 +424,17 @@ bool DesktopApp::SetZoneGlyph(std::size_t zoneIndex, const std::wstring& glyph)
     return true;
 }
 
+bool DesktopApp::SetZonePanelOpacity(std::size_t zoneIndex, int percent)
+{
+    if (zoneIndex >= zones_.size()) return false;
+    zones_[zoneIndex].panelOpacity =
+        snowdesktop::zone_rules::NormalizePanelOpacity(percent);
+    SaveLayoutSlots();
+    InvalidateDragStaticScene();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
+    return true;
+}
+
 bool DesktopApp::ToggleZoneLock(std::size_t zoneIndex)
 {
     if (zoneIndex >= zones_.size()) return false;
@@ -665,7 +710,11 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             accent.panelR, accent.panelG, accent.panelB, 1.0f);
         // The material's own tint still contributes a little so frost/solid
         // stay distinguishable, but the accent sets the hue and the alpha.
-        const float tintAlpha = accent.panelAlpha + material.tintAlpha * 0.35f;
+        // Alpha resolution order: explicit per-zone percent, else the accent's
+        // own panelAlpha scaled by the global panel.opacity factor. Keeping the
+        // two inputs separate means neither silently overwrites the other.
+        const float tintAlpha = snowdesktop::zone_rules::ResolvePanelAlpha(
+            zone.panelOpacity, accent.panelAlpha, tokens.panel.opacity);
         const float gradientEnd = material.gradientEndAlpha;
         const float blurRadius = material.blurRadius;
         const float cornerRadius = material.cornerRadius;
@@ -821,8 +870,11 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             RECT glyphRect = content;
             if (!zone.glyph.empty() && titleToken.glyphSize > 0.0f)
             {
-                const int glyphWidth = std::max(1, static_cast<int>(
-                    std::lround(titleToken.glyphSize * scale)));
+                // Use the measured advance, not the nominal size: colour emoji
+                // are wider than their font size and would otherwise be
+                // clipped on the right.
+                const int glyphWidth = std::max(1,
+                    MeasureZoneGlyphWidth(zone.glyph, scale));
                 glyphRect.right = std::min(
                     glyphRect.left + glyphWidth, content.right);
                 const int gap = std::max(0, static_cast<int>(

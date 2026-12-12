@@ -1647,5 +1647,7 @@
   "zone.glyph.play": "여가",
   "zone.glyph.tools": "도구",
   "zone.glyph.important": "중요",
-  "zone.glyph.none": "아이콘 없음"
+  "zone.glyph.none": "아이콘 없음",
+  "zone.opacity": "불투명도",
+  "zone.opacity.follow": "색상 따르기"
 }

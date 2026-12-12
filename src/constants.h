@@ -228,6 +228,10 @@ constexpr UINT kContextZoneAccentLast = 41840;
 constexpr UINT kContextZoneGlyphFirst = 41841;   // 41841..41848 对应预设图标
 constexpr UINT kContextZoneGlyphLast = 41848;
 constexpr UINT kContextZoneGlyphClear = 41849;
+// 面板不透明度：41850 跟随配色，41851..41856 为预设百分比档位。
+constexpr UINT kContextZoneOpacityFollow = 41850;
+constexpr UINT kContextZoneOpacityFirst = 41851;
+constexpr UINT kContextZoneOpacityLast = 41856;
 constexpr UINT kContextCollectFirst = 41560;
 constexpr UINT kContextCollectLast  = 41590;
 // 分页圆点指示器右键菜单（收集区段与 Lua 组件菜单区段之间的空档）

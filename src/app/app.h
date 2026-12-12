@@ -2211,6 +2211,10 @@ private:
     IDWriteTextFormat* GetZoneTitleTextFormat() const;
     /** @brief 分区标题图标的彩色 emoji 文字格式（按令牌字号缓存）。 */
     IDWriteTextFormat* GetZoneGlyphTextFormat() const;
+    /** @brief 测量标题图标实际需要的宽度（物理像素）。 */
+    int MeasureZoneGlyphWidth(const std::wstring& glyph, float scale) const;
+    /** @brief 设置分区面板不透明度百分比；0 表示跟随配色。 */
+    bool SetZonePanelOpacity(std::size_t zoneIndex, int percent);
     /** @brief 从画刷缓存取实色画刷（分区绘制用）。 */
     ID2D1SolidColorBrush* GetCachedBrush(
         ID2D1DeviceContext* ctx, const D2D1_COLOR_F& color);

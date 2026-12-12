@@ -1,5 +1,6 @@
 #include "zone_rules.h"
 
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -296,6 +297,29 @@ int main()
                 if (std::wstring(GlyphPreset(a)) == GlyphPreset(b))
                     duplicate = true;
         Expect(!duplicate, "glyph presets are distinct");
+    }
+
+    // 面板不透明度：显式值优先，否则按配色 × 全局系数。
+    {
+        Expect(NormalizePanelOpacity(-5) == kPanelOpacityFollow,
+            "negative panel opacity clamps to follow");
+        Expect(NormalizePanelOpacity(500) == kPanelOpacityMax,
+            "panel opacity clamps to 100");
+        // 跟随配色：0.10 × 1.0 = 0.10
+        Expect(std::abs(ResolvePanelAlpha(kPanelOpacityFollow, 0.10f, 1.0f)
+                - 0.10f) < 1e-4f,
+            "follow mode uses the accent alpha at unit scale");
+        // 全局系数 2.0 时翻倍，但不超过 1。
+        Expect(std::abs(ResolvePanelAlpha(kPanelOpacityFollow, 0.10f, 2.0f)
+                - 0.20f) < 1e-4f,
+            "global factor scales the accent alpha");
+        Expect(ResolvePanelAlpha(kPanelOpacityFollow, 0.80f, 2.0f) <= 1.0f,
+            "resolved alpha never exceeds one");
+        // 显式 40% 不受配色与全局系数影响。
+        Expect(std::abs(ResolvePanelAlpha(40, 0.10f, 2.0f) - 0.40f) < 1e-4f,
+            "explicit percent ignores accent and global factor");
+        Expect(std::abs(ResolvePanelAlpha(100, 0.10f, 1.0f) - 1.0f) < 1e-4f,
+            "explicit 100 percent is fully opaque");
     }
 
     if (failures != 0)

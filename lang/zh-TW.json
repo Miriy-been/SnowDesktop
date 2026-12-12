@@ -1647,5 +1647,7 @@
   "zone.glyph.play": "娛樂",
   "zone.glyph.tools": "工具",
   "zone.glyph.important": "重要",
-  "zone.glyph.none": "不顯示圖示"
+  "zone.glyph.none": "不顯示圖示",
+  "zone.opacity": "面板不透明度",
+  "zone.opacity.follow": "跟隨配色"
 }
