@@ -47,8 +47,11 @@ int main()
     Check(defaults.materials.size() == zs::kMaterialCount,
         "tokens expose the expected material count");
     Check(defaults.title.height > 0.0f, "default title height is positive");
-    Check(defaults.materials[0].tintAlpha == defaults.materials[1].tintAlpha,
-        "material 0 mirrors material 1 for global-follow placeholder");
+    Check(defaults.materials[1].tintAlpha > 0.0f,
+        "material 1 is a usable default");
+    Check(defaults.materials[2].contentTheme == 1 &&
+            defaults.materials[1].contentTheme == 0,
+        "materials carry their own content theme");
 
     // 2. 默认 JSON 可被自己解析回来，且数值一致。
     const std::string json = DefaultJsonText();

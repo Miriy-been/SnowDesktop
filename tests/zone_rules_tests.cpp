@@ -19,10 +19,15 @@ int main()
 {
     using namespace snowdesktop::zone_rules;
 
-    // 材质与标题样式收敛到合法范围。
-    Expect(NormalizeMaterial(-5) == 0, "material below range clamps to 0");
-    Expect(NormalizeMaterial(99) == kMaterialCount - 1,
-        "material above range clamps to last");
+    // 材质与标题样式收敛到合法范围。材质从 1 开始：0（已移除的「跟随全局」）
+    // 归一到 1，避免旧布局里的分区落进未定义的数组下标。
+    Expect(NormalizeMaterial(-5) == kMaterialFirst,
+        "material below range clamps to the first material");
+    Expect(NormalizeMaterial(0) == kMaterialFirst,
+        "retired follow-global material maps to the first material");
+    Expect(NormalizeMaterial(99) == kMaterialLast,
+        "material above range clamps to the last material");
+    Expect(kMaterialCount == 4, "four materials remain selectable");
     Expect(NormalizeTitleStyle(-1) == 0, "title style below range clamps to 0");
     Expect(NormalizeTitleStyle(9) == kTitleStyleCount - 1,
         "title style above range clamps to last");

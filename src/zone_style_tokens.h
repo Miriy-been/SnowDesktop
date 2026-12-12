@@ -72,14 +72,16 @@ inline constexpr float kResizeHandleCu = 24.0f;
 /** 上边缘抓取带高度（CU）。 */
 inline constexpr float kEdgeBandCu = 10.0f;
 
-/** 分区可用的材质数量（含 0 号“跟随全局”）。 */
+/** 令牌数组长度：索引 0 占位，1..4 为四种材质。 */
 inline constexpr std::size_t kMaterialCount = 5;
+/** 可选材质数量（1..4），与 zone_rules::kMaterialCount 一致。 */
 inline constexpr std::size_t kOverrideMaterialCount = kMaterialCount - 1;
 
 /**
  * @brief 全部令牌。
  *
- * 索引 0 未使用（0 号材质表示跟随全局设置）；1..4 对应四种可覆盖材质。
+ * 索引 0 未使用：材质编号从 1 开始（1 浅色磨砂、2 深色磨砂、3 纯色、
+ * 4 亚克力），与 zone_rules::NormalizeMaterial 的取值范围一致。
  */
 struct Tokens
 {

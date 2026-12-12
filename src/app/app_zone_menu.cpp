@@ -232,16 +232,17 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
             UINT command;
             const char* labelKey;
         } materials[] = {
-            { kContextZoneMaterialFollow, "zone.material.follow" },
             { kContextZoneMaterialLight, "zone.material.light" },
             { kContextZoneMaterialDark, "zone.material.dark" },
             { kContextZoneMaterialSolid, "zone.material.solid" },
+            { kContextZoneMaterialAcrylic, "zone.material.acrylic" },
         };
         for (const auto& material : materials)
         {
             UINT flags = MF_STRING;
-            if (zone.material ==
-                static_cast<int>(material.command - kContextZoneMaterialFollow))
+            if (snowdesktop::zone_rules::NormalizeMaterial(zone.material) ==
+                static_cast<int>(material.command -
+                    kContextZoneMaterialLight) + 1)
                 flags |= MF_CHECKED;
             AppendMenuW(materialMenu, flags, material.command,
                 _LW(material.labelKey));
@@ -335,12 +336,12 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     case kContextZoneCompact:
         CompactZoneItems(zoneIndex);
         break;
-    case kContextZoneMaterialFollow:
     case kContextZoneMaterialLight:
     case kContextZoneMaterialDark:
     case kContextZoneMaterialSolid:
+    case kContextZoneMaterialAcrylic:
         SetZoneMaterial(zoneIndex,
-            static_cast<int>(command - kContextZoneMaterialFollow));
+            static_cast<int>(command - kContextZoneMaterialLight) + 1);
         break;
     case kContextZoneTitlePill:
     case kContextZoneTitlePlain:

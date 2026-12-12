@@ -77,55 +77,70 @@ void DecodeMaterial(const JsonValue& object, MaterialToken& token)
 
 Tokens::Tokens()
 {
-    // 内置默认值：浅色、低不透明度、强模糊、大圆角、内高光与外阴影。
-    // 索引 0 保留给“跟随全局”，因此从 1 开始填充。
+    // 内置默认值：低不透明度、强模糊、大圆角、内高光与外阴影。
+    // 索引 0 只是数组占位，材质编号从 1 开始。
     {
         MaterialToken& m = materials[1];
-        m.tintR = 0.94f; m.tintG = 0.96f; m.tintB = 0.99f;
-        m.tintAlpha = 0.20f;
-        m.blurRadius = 30.0f;
-        m.cornerRadius = 18.0f;
-        m.borderAlpha = 0.22f;
-        m.innerHighlight = 0.50f;
-        m.shadowAlpha = 0.20f;
-        m.shadowBlur = 20.0f;
+        m.tintR = 0.96f; m.tintG = 0.97f; m.tintB = 0.985f;
+        m.tintAlpha = 0.075f;
+        m.gradientEndAlpha = 0.02f;
+        m.blurRadius = 44.0f;
+        m.cornerRadius = 26.0f;
+        m.borderAlpha = 0.30f;
+        m.innerHighlight = 0.70f;
+        m.shadowAlpha = 0.14f;
+        m.shadowBlur = 26.0f;
+        m.shadowOffsetY = 6.0f;
         m.contentTheme = 0;
     }
     {
         MaterialToken& m = materials[2];
-        m.tintR = 0.10f; m.tintG = 0.12f; m.tintB = 0.16f;
-        m.tintAlpha = 0.32f;
-        m.blurRadius = 30.0f;
-        m.cornerRadius = 18.0f;
-        m.borderAlpha = 0.16f;
-        m.innerHighlight = 0.30f;
-        m.shadowAlpha = 0.30f;
+        m.tintR = 0.09f; m.tintG = 0.105f; m.tintB = 0.14f;
+        m.tintAlpha = 0.15f;
+        m.gradientEndAlpha = 0.03f;
+        m.blurRadius = 44.0f;
+        m.cornerRadius = 26.0f;
+        m.borderAlpha = 0.20f;
+        m.innerHighlight = 0.40f;
+        m.shadowAlpha = 0.26f;
+        m.shadowBlur = 26.0f;
+        m.shadowOffsetY = 6.0f;
         m.contentTheme = 1;
     }
     {
         MaterialToken& m = materials[3];
-        m.tintR = 0.12f; m.tintG = 0.13f; m.tintB = 0.15f;
-        m.tintAlpha = 0.62f;
+        m.tintR = 0.11f; m.tintG = 0.12f; m.tintB = 0.14f;
+        m.tintAlpha = 0.56f;
         m.blurRadius = 0.0f; // 纯色不采样背景
-        m.cornerRadius = 18.0f;
+        m.cornerRadius = 26.0f;
         m.borderAlpha = 0.12f;
         m.innerHighlight = 0.22f;
-        m.shadowAlpha = 0.26f;
+        m.shadowAlpha = 0.24f;
+        m.shadowBlur = 24.0f;
+        m.shadowOffsetY = 6.0f;
         m.contentTheme = 1;
     }
     {
         MaterialToken& m = materials[4];
-        m.tintR = 0.16f; m.tintG = 0.20f; m.tintB = 0.26f;
-        m.tintAlpha = 0.42f;
-        m.blurRadius = 34.0f;
-        m.cornerRadius = 22.0f;
-        m.borderAlpha = 0.14f;
+        m.tintR = 0.15f; m.tintG = 0.18f; m.tintB = 0.24f;
+        m.tintAlpha = 0.22f;
+        m.gradientEndAlpha = 0.04f;
+        m.blurRadius = 52.0f;
+        m.cornerRadius = 28.0f;
+        m.borderAlpha = 0.16f;
         m.innerHighlight = 0.34f;
-        m.shadowAlpha = 0.28f;
+        m.shadowAlpha = 0.26f;
+        m.shadowBlur = 26.0f;
+        m.shadowOffsetY = 6.0f;
         m.acrylicNoise = true;
         m.contentTheme = 1;
     }
-    materials[0] = materials[1];
+    title.height = 26.0f;
+    title.paddingX = 11.0f;
+    title.fontSize = 13.0f;
+    title.backgroundAlpha = 0.86f;
+    title.cornerRatio = 0.5f;
+    title.offsetY = 8.0f;
 }
 
 std::wstring GetTokensPath()
@@ -195,8 +210,7 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
         decoded.title.offsetY = ReadFloat(*title, "offsetY",
             decoded.title.offsetY, 0.0f, 64.0f);
     }
-    // 0 号材质只是“跟随全局”的占位，始终镜像 1 号，避免读到无关值。
-    decoded.materials[0] = decoded.materials[1];
+    // 索引 0 只是数组占位；材质编号从 1 开始，因此不再镜像。
     out = decoded;
     return true;
 }

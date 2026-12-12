@@ -16,18 +16,27 @@
 
 namespace snowdesktop::zone_rules
 {
-/** 分区材质：0 跟随全局个性化，1 浅色磨砂，2 深色磨砂，3 纯色。 */
-inline constexpr int kMaterialCount = 4;
+/**
+ * 分区材质编号：1 浅色磨砂，2 深色磨砂，3 纯色，4 亚克力。
+ *
+ * 分区是整页大小的面板，不是带底栏的小卡片，套用组件外观会把表面压成
+ * 一片灰雾，因此分区不再提供「跟随全局样式」。历史上写入的 0 在读取时
+ * 归一到 1（浅色磨砂），旧布局因此自动获得一个正常观感，不需要迁移文件。
+ */
+inline constexpr int kMaterialFirst = 1;
+inline constexpr int kMaterialLast = 4;
+/** 可选材质数量。 */
+inline constexpr int kMaterialCount = kMaterialLast - kMaterialFirst + 1;
 /** 标题样式：0 胶囊，1 纯文字，2 无标题。 */
 inline constexpr int kTitleStyleCount = 3;
 /** 新建分区时的默认跨度（列、行）。 */
 inline constexpr int kDefaultSpanColumns = 4;
 inline constexpr int kDefaultSpanRows = 4;
 
-/** @brief 把任意取值收敛到合法材质编号。 */
+/** @brief 把任意取值收敛到合法材质编号（已移除的 0 归一为 1）。 */
 constexpr int NormalizeMaterial(int value) noexcept
 {
-    return std::clamp(value, 0, kMaterialCount - 1);
+    return std::clamp(value, kMaterialFirst, kMaterialLast);
 }
 
 /** @brief 把任意取值收敛到合法标题样式。 */

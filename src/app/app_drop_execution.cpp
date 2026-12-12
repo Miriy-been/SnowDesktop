@@ -166,27 +166,10 @@ bool DesktopApp::ExecuteInternalDropPlan(const DragSourceList& sourceList,
             ResolveDesktopInsertionCollisions(sourceList);
         if (changed)
         {
-            // Landing inside a zone claims the icon for that zone and snaps it
-            // into the zone's first free cell, so dropping into a zone holds
-            // the icon instead of leaving it floating mid-panel. Other icons in
-            // the zone keep their cells; full tidying stays a menu action.
+            // Zones are a purely visual frame: a dropped icon keeps the cell it
+            // landed on and is never snapped or packed. Only its derived zone
+            // membership is refreshed so the zone's own actions stay accurate.
             RefreshZoneMembership();
-            for (const auto& landing : preview.landings)
-            {
-                auto it = std::find_if(sourceList.entries.begin(),
-                    sourceList.entries.end(),
-                    [&](const DragSourceEntry& entry) {
-                        return entry.sourceIndex == landing.sourceIndex;
-                    });
-                if (it == sourceList.entries.end() ||
-                    it->desktopIndex >= items_.size())
-                    continue;
-                const std::wstring zoneId = items_[it->desktopIndex].zoneId;
-                if (zoneId.empty()) continue;
-                const std::size_t zoneIndex = FindZoneIndexById(zoneId);
-                if (zoneIndex < zones_.size())
-                    SnapItemIntoZone(zoneIndex, it->desktopIndex);
-            }
             LayoutItems();
             SaveLayoutSlots();
             InvalidateRect(hwnd_, nullptr, TRUE);
