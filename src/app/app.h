@@ -2190,6 +2190,10 @@ private:
     bool ToggleZoneLock(size_t zoneIndex);
     /** @brief 把归属该分区的图标紧凑排列到分区左上角。 */
     bool CompactZoneItems(std::size_t zoneIndex);
+    /** @brief 按 id 查找分区下标；找不到返回 -1。 */
+    std::size_t FindZoneIndexById(const std::wstring& zoneId) const;
+    /** @brief 把单个图标吸附到分区内第一个空位（其它图标不动）。 */
+    bool SnapItemIntoZone(std::size_t zoneIndex, std::size_t itemIndex);
     /** @brief 仅在内存中重算分区矩形（不重建容器）。 */
     void LayoutZones();
     /** @brief 按几何关系重新推导图标的分区归属（不落盘）。 */

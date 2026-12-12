@@ -300,6 +300,104 @@ bool DesktopApp::ToggleZoneLock(std::size_t zoneIndex)
     return true;
 }
 
+std::size_t DesktopApp::FindZoneIndexById(const std::wstring& zoneId) const
+{
+    for (std::size_t index = 0; index < zones_.size(); ++index)
+        if (zones_[index].id == zoneId) return index;
+    return static_cast<std::size_t>(-1);
+}
+
+/**
+ * @brief 把单个图标吸附到分区内第一个空位。
+ *
+ * 与 CompactZoneItems 的区别：这里只移动一个图标，其它图标保持原位，
+ * 用于「拖进分区」的落位。分区内其它图标、组件占用格以及分区外的图标
+ * 都会被视为已占用，因此吸附结果不会与任何东西重叠。
+ */
+bool DesktopApp::SnapItemIntoZone(std::size_t zoneIndex, std::size_t itemIndex)
+{
+    if (zoneIndex >= zones_.size()) return false;
+    if (itemIndex >= items_.size()) return false;
+    const DesktopZone& zone = zones_[zoneIndex];
+    auto& item = items_[itemIndex];
+    if (item.gridCell.pageId != zone.pageId) return false;
+
+    const int zoneColumns = std::max(1, zone.gridSpan.columns);
+    const int zoneRows = std::max(1, zone.gridSpan.rows);
+    const int rows = zoneRows;
+    const int width = std::max(1, item.gridSpan.columns);
+    const int height = std::max(1, item.gridSpan.rows);
+    if (width > zoneColumns || height > zoneRows) return false;
+
+    std::vector<std::uint8_t> blocked(
+        static_cast<std::size_t>(zoneColumns) * static_cast<std::size_t>(rows),
+        0);
+    // Everything already on the page blocks, except the icon being placed.
+    for (std::size_t i = 0; i < items_.size(); ++i)
+    {
+        if (i == itemIndex) continue;
+        const auto& other = items_[i];
+        if (other.name.empty()) continue;
+        if (other.gridCell.pageId != zone.pageId) continue;
+        if (IsItemInAnyWidget(other)) continue;
+        const int firstColumn = std::max(other.gridCell.column,
+            zone.gridCell.column);
+        const int lastColumn = std::min(
+            other.gridCell.column + std::max(1, other.gridSpan.columns),
+            zone.gridCell.column + zoneColumns);
+        const int firstRow = std::max(other.gridCell.row, zone.gridCell.row);
+        const int lastRow = std::min(
+            other.gridCell.row + std::max(1, other.gridSpan.rows),
+            zone.gridCell.row + rows);
+        for (int column = firstColumn; column < lastColumn; ++column)
+            for (int row = firstRow; row < lastRow; ++row)
+                blocked[static_cast<std::size_t>(
+                    snowdesktop::zone_rules::ZoneLocalIndex(
+                        column - zone.gridCell.column,
+                        row - zone.gridCell.row, rows))] = 1;
+    }
+    for (const auto& widget : widgets_)
+    {
+        if (!WidgetOccupiesGridSlots(widget)) continue;
+        if (widget.gridCell.pageId != zone.pageId) continue;
+        const int firstColumn = std::max(widget.gridCell.column,
+            zone.gridCell.column);
+        const int lastColumn = std::min(
+            widget.gridCell.column + widget.gridSpan.columns,
+            zone.gridCell.column + zoneColumns);
+        const int firstRow = std::max(widget.gridCell.row, zone.gridCell.row);
+        const int lastRow = std::min(
+            widget.gridCell.row + widget.gridSpan.rows,
+            zone.gridCell.row + rows);
+        for (int column = firstColumn; column < lastColumn; ++column)
+            for (int row = firstRow; row < lastRow; ++row)
+                blocked[static_cast<std::size_t>(
+                    snowdesktop::zone_rules::ZoneLocalIndex(
+                        column - zone.gridCell.column,
+                        row - zone.gridCell.row, rows))] = 1;
+    }
+
+    for (int column = 0; column + width <= zoneColumns; ++column)
+        for (int row = 0; row + height <= rows; ++row)
+        {
+            bool usable = true;
+            for (int c = column; c < column + width && usable; ++c)
+                for (int r = row; r < row + height && usable; ++r)
+                    if (blocked[static_cast<std::size_t>(
+                            snowdesktop::zone_rules::ZoneLocalIndex(
+                                c, r, rows))] != 0)
+                        usable = false;
+            if (!usable) continue;
+            item.gridCell.column = zone.gridCell.column + column;
+            item.gridCell.row = zone.gridCell.row + row;
+            item.slot = SlotFromCell(gridPages_, item.gridCell);
+            return true;
+        }
+    // The zone is full: leave the icon where it landed rather than pushing it
+    // out of the zone the user just dropped it into.
+    return false;
+}
+
 /**
  * @brief 把归属该分区的图标紧凑排列到分区左上角。
  *
@@ -572,9 +670,15 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             const auto& p = CurrentPersonalization();
             tint = D2D1::ColorF(p.widgetBgR, p.widgetBgG, p.widgetBgB, 1.0f);
             tintAlpha = p.widgetAlpha;
-            gradientEnd = p.gradientEndA;
+            // A zone is a large panel, not a small card with a bottom bar. The
+            // personalization gradient is tuned to darken a widget's lower bar,
+            // and applying it to a full-page panel turns the surface into a
+            // hazy wash. Keep only a trace of it so zones stay clean glass.
+            gradientEnd = p.gradientEndA * 0.12f;
             blurRadius = p.glassBlurRadius;
-            cornerRadius = p.cornerRadius;
+            // The global radius is tuned for compact cards; a page panel needs
+            // a visibly softer corner to read as a zone rather than a box.
+            cornerRadius = std::max(p.cornerRadius, 20.0f);
             borderAlpha = p.widgetBorderAlpha;
             innerHighlight = p.widgetEdgeHighlightEnabled
                 ? p.widgetEdgeHighlightStrength : 0.0f;
