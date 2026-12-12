@@ -66,9 +66,21 @@ RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
         }
     }
 
+    // The pill must be wide enough for glyph + gap + text, otherwise the glyph
+    // would be clipped away on short titles.
+    int glyphWidth = 0;
+    if (!zone.glyph.empty() && title.glyphSize > 0.0f)
+    {
+        glyphWidth = std::max(1, static_cast<int>(
+            std::lround(title.glyphSize * scale)));
+        if (!zone.title.empty())
+            glyphWidth += std::max(0, static_cast<int>(
+                std::lround(title.glyphGap * scale)));
+    }
+
     const int width = std::max(
         height,
-        padX * 2 + static_cast<int>(std::lround(textWidth)));
+        padX * 2 + glyphWidth + static_cast<int>(std::lround(textWidth)));
     const int left = zone.bounds.left + inset;
     const int top = zone.bounds.top + inset + offsetY;
     return MakeRect(left, top, left + width, top + height);
@@ -101,6 +113,69 @@ IDWriteTextFormat* DesktopApp::GetZoneTitleTextFormat() const
     auto [position, inserted] =
         zoneTitleTextFormats_.emplace(key, std::move(format));
     return position->second.Get();
+}
+
+IDWriteTextFormat* DesktopApp::GetZoneGlyphTextFormat() const
+{
+    const auto& title = snowdesktop::zone_style::Current().title;
+    const float size = std::max(8.0f, title.glyphSize);
+    const int key = static_cast<int>(std::lround(size * 10.0f));
+    if (auto found = zoneGlyphTextFormats_.find(key);
+        found != zoneGlyphTextFormats_.end() && found->second)
+    {
+        return found->second.Get();
+    }
+    if (!dwriteFactory_)
+        return nullptr;
+
+    // The colour-emoji face is a separate family; asking Segoe UI for an emoji
+    // yields a monochrome outline fallback instead of the colour bitmap glyph.
+    ComPtr<IDWriteTextFormat> format;
+    if (FAILED(dwriteFactory_->CreateTextFormat(
+            L"Segoe UI Emoji", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+            size, L"", &format)) || !format)
+    {
+        // Older systems may not expose the emoji face; fall back to the normal
+        // title face so the title still renders (just without colour).
+        if (FAILED(dwriteFactory_->CreateTextFormat(
+                L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                size, L"", &format)) || !format)
+        {
+            return nullptr;
+        }
+    }
+    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    auto [position, inserted] =
+        zoneGlyphTextFormats_.emplace(key, std::move(format));
+    return position->second.Get();
+}
+
+/**
+ * @brief 解析分区实际使用的配色下标。
+ *
+ * accent 为 0 表示「未指定」，此时按分区在本页内的次序自动取一套配色，
+ * 因此同一页的分区天然互不相同；用户显式选过的配色优先。
+ */
+std::size_t DesktopApp::ResolveZoneAccentIndex(const DesktopZone& zone) const
+{
+    const auto& accents = snowdesktop::zone_style::Current().accents;
+    const std::size_t maxIndex = accents.size() - 1;
+    const int accent = snowdesktop::zone_rules::NormalizeAccent(zone.accent);
+    if (snowdesktop::zone_rules::HasAccent(accent))
+        return std::min(static_cast<std::size_t>(accent), maxIndex);
+    // Auto: count how many zones precede this one on the same page.
+    int ordinal = 0;
+    for (const auto& other : zones_)
+    {
+        if (&other == &zone) break;
+        if (other.pageId == zone.pageId) ++ordinal;
+    }
+    return std::min(static_cast<std::size_t>(
+        snowdesktop::zone_rules::AutoAccentForOrdinal(ordinal)), maxIndex);
 }
 
 void DesktopApp::LayoutZones()
@@ -229,6 +304,22 @@ bool DesktopApp::AddZoneAt(GridCell cell, GridSpan span)
     return true;
 }
 
+bool DesktopApp::AddZonePreset(GridCell cell, GridSpan span,
+    int accent, int glyphPreset)
+{
+    if (!AddZoneAt(cell, span)) return false;
+    // The preset fills in both the colour identity and the title glyph so the
+    // three default layouts match the reference design out of the box.
+    const std::size_t index = zones_.size() - 1;
+    zones_[index].accent = snowdesktop::zone_rules::NormalizeAccent(accent);
+    zones_[index].glyph = snowdesktop::zone_rules::GlyphPreset(glyphPreset);
+    zones_[index].titleBounds = GetZoneTitleRect(zones_[index]);
+    SaveLayoutSlots();
+    InvalidateDragStaticScene();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
+    return true;
+}
+
 bool DesktopApp::RemoveZone(std::size_t zoneIndex)
 {
     if (zoneIndex >= zones_.size()) return false;
@@ -274,6 +365,28 @@ bool DesktopApp::SetZoneTitleStyle(std::size_t zoneIndex, int titleStyle)
     SaveLayoutSlots();
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+bool DesktopApp::SetZoneAccent(std::size_t zoneIndex, int accent)
+{
+    if (zoneIndex >= zones_.size()) return false;
+    zones_[zoneIndex].accent = snowdesktop::zone_rules::NormalizeAccent(accent);
+    SaveLayoutSlots();
+    InvalidateDragStaticScene();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
+    return true;
+}
+
+bool DesktopApp::SetZoneGlyph(std::size_t zoneIndex, const std::wstring& glyph)
+{
+    if (zoneIndex >= zones_.size()) return false;
+    zones_[zoneIndex].glyph = glyph;
+    // The pill width depends on the glyph, so recompute its cached rectangle.
+    zones_[zoneIndex].titleBounds = GetZoneTitleRect(zones_[zoneIndex]);
+    SaveLayoutSlots();
+    InvalidateDragStaticScene();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
     return true;
 }
 
@@ -468,6 +581,7 @@ void DesktopApp::ReloadZoneStyleTokens()
         return;
     }
     zoneTitleTextFormats_.clear();
+    zoneGlyphTextFormats_.clear();
     LayoutZones();
     InvalidateDragStaticScene();
     if (hwnd_)
@@ -536,18 +650,27 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
                 zone.material));
         const auto& material = tokens.materials[
             std::min(materialIndex, tokens.materials.size() - 1)];
+        // Accent owns colour identity; material owns surface treatment. They
+        // are independent so two zones with the same material still read as
+        // different areas at a glance. accent 0 means "auto", resolved per page
+        // so an untouched layout already shows distinguishable zones.
+        const auto& accent = tokens.accents[
+            ResolveZoneAccentIndex(zone)];
 
         // Zones are page-sized panels and never reuse the widget appearance:
         // the component gradient is tuned to darken a small card's bottom bar
         // and turns a full-page surface into a hazy wash. Every number comes
         // from the hot-reloadable token file instead.
         const D2D1_COLOR_F tint = D2D1::ColorF(
-            material.tintR, material.tintG, material.tintB, 1.0f);
-        const float tintAlpha = material.tintAlpha;
+            accent.panelR, accent.panelG, accent.panelB, 1.0f);
+        // The material's own tint still contributes a little so frost/solid
+        // stay distinguishable, but the accent sets the hue and the alpha.
+        const float tintAlpha = accent.panelAlpha + material.tintAlpha * 0.35f;
         const float gradientEnd = material.gradientEndAlpha;
         const float blurRadius = material.blurRadius;
         const float cornerRadius = material.cornerRadius;
-        const float borderAlpha = material.borderAlpha;
+        const float borderAlpha = std::max(accent.borderAlpha,
+            material.borderAlpha * 0.5f);
         const float innerHighlight = material.innerHighlight;
         const float shadowAlpha = material.shadowAlpha;
         const float shadowBlur = material.shadowBlur;
@@ -637,12 +760,11 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             DrawAcrylicNoise(ctx, frame, radius, darkText, screenOrigin);
         }
 
-        // 5. Hairline border.
+        // 5. Hairline border, tinted by the accent so adjacent zones separate.
         if (borderAlpha > 0.0f)
         {
             const D2D1_COLOR_F border = D2D1::ColorF(
-                darkText ? 0.0f : 1.0f, darkText ? 0.0f : 1.0f,
-                darkText ? 0.0f : 1.0f, borderAlpha);
+                accent.borderR, accent.borderG, accent.borderB, borderAlpha);
             if (auto* brush = GetCachedBrush(ctx, border))
                 ctx->DrawRoundedRectangle(rounded, brush, 1.0f);
         }
@@ -665,42 +787,75 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
                 ctx->DrawRoundedRectangle(inner, brush, 1.0f);
         }
 
-        // 7. Title.
-        if (zone.titleStyle != 2 && !zone.title.empty())
+        // 7. Title pill: accent-tinted fill, optional colour glyph, then text.
+        if (zone.titleStyle != 2 && (!zone.title.empty() || !zone.glyph.empty()))
         {
             const RECT pill = zone.titleBounds;
             if (zone.titleStyle == 0)
             {
-                const D2D1_COLOR_F pillFill = darkText
-                    ? D2D1::ColorF(1.0f, 1.0f, 1.0f,
-                        titleToken.backgroundAlpha)
-                    : D2D1::ColorF(0.97f, 0.95f, 0.90f,
-                        titleToken.backgroundAlpha);
+                const D2D1_COLOR_F pillFill = D2D1::ColorF(
+                    accent.pillR, accent.pillG, accent.pillB,
+                    accent.pillAlpha * titleToken.backgroundAlpha);
                 const D2D1_COLOR_F pillBorder = D2D1::ColorF(
-                    0.0f, 0.0f, 0.0f, darkText ? 0.06f : 0.10f);
+                    accent.textR, accent.textG, accent.textB, 0.12f);
                 const float pillRadius = static_cast<float>(
                     std::max(2.0, static_cast<double>(pill.bottom - pill.top) *
                         titleToken.cornerRatio));
                 DrawD2DRoundedRectangle(ctx, pill, pillRadius,
                     pillFill, pillBorder, 1.0f);
             }
-            const D2D1_COLOR_F titleColor = darkText
-                ? D2D1::ColorF(0.12f, 0.13f, 0.17f, 0.95f)
-                : D2D1::ColorF(0.98f, 0.97f, 0.94f, 0.96f);
-            if (zone.titleStyle == 1)
+            const D2D1_COLOR_F titleColor = D2D1::ColorF(
+                accent.textR, accent.textG, accent.textB,
+                titleToken.textAlpha);
+
+            // Lay out glyph + text inside the pill. The glyph is drawn with the
+            // colour-emoji font so 🎨📁🔥 keep their own colours instead of
+            // turning into monochrome outline glyphs.
+            const int padX = std::max(1, static_cast<int>(
+                std::lround(titleToken.paddingX * scale)));
+            RECT content = pill;
+            content.left += padX;
+            content.right -= padX;
+            if (content.right <= content.left) content.right = content.left + 1;
+
+            RECT glyphRect = content;
+            if (!zone.glyph.empty() && titleToken.glyphSize > 0.0f)
             {
-                RECT shadowRect = pill;
-                OffsetRect(&shadowRect, 1, 1);
-                DrawD2DTextEllipsis(ctx, zone.title, shadowRect,
-                    GetZoneTitleTextFormat(),
-                    D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.55f),
+                const int glyphWidth = std::max(1, static_cast<int>(
+                    std::lround(titleToken.glyphSize * scale)));
+                glyphRect.right = std::min(
+                    glyphRect.left + glyphWidth, content.right);
+                const int gap = std::max(0, static_cast<int>(
+                    std::lround(titleToken.glyphGap * scale)));
+                content.left = std::min(
+                    glyphRect.right + gap, content.right);
+                if (IDWriteTextFormat* glyphFormat =
+                        GetZoneGlyphTextFormat())
+                {
+                    DrawD2DTextEllipsis(ctx, zone.glyph, glyphRect,
+                        glyphFormat, titleColor,
+                        DWRITE_TEXT_ALIGNMENT_CENTER,
+                        DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+                        /*ellipsis=*/false, /*colorFont=*/true);
+                }
+            }
+            if (!zone.title.empty() && content.right > content.left)
+            {
+                if (zone.titleStyle == 1)
+                {
+                    RECT shadowRect = content;
+                    OffsetRect(&shadowRect, 1, 1);
+                    DrawD2DTextEllipsis(ctx, zone.title, shadowRect,
+                        GetZoneTitleTextFormat(),
+                        D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.55f),
+                        DWRITE_TEXT_ALIGNMENT_LEADING,
+                        DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                }
+                DrawD2DTextEllipsis(ctx, zone.title, content,
+                    GetZoneTitleTextFormat(), titleColor,
                     DWRITE_TEXT_ALIGNMENT_LEADING,
                     DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             }
-            DrawD2DTextEllipsis(ctx, zone.title, pill,
-                GetZoneTitleTextFormat(), titleColor,
-                DWRITE_TEXT_ALIGNMENT_LEADING,
-                DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
 
         // 8. Hover-only resize affordance.

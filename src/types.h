@@ -108,10 +108,14 @@ struct DesktopZone
     std::wstring id;
     std::wstring pageId;
     std::wstring title;
+    /// 标题胶囊前缀的彩色图标（如 emoji）；空表示不显示。
+    std::wstring glyph;
     GridCell gridCell;
     GridSpan gridSpan;
-    /// 0 跟随全局个性化，1 浅色磨砂，2 深色磨砂，3 纯色。
-    int material = 0;
+    /// 表面处理：1 浅色磨砂，2 深色磨砂，3 纯色，4 亚克力。
+    int material = 1;
+    /// 颜色身份：0 默认调色板，1..N 对应 zone-style.json 的 accents[]。
+    int accent = 0;
     /// 0 胶囊标题，1 纯文字，2 无标题。
     int titleStyle = 0;
     bool locked = false;

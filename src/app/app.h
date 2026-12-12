@@ -2178,12 +2178,21 @@ private:
     std::size_t HitTestZone(POINT point, int& part) const;
     /** @brief 在指定页面单元格新建分区并选中。 */
     bool AddZoneAt(GridCell cell, GridSpan span = {});
+    /** @brief 新建分区并套用预设配色与标题图标。 */
+    bool AddZonePreset(GridCell cell, GridSpan span,
+        int accent, int glyphPreset);
     /** @brief 删除指定分区并保存布局。 */
     bool RemoveZone(size_t zoneIndex);
     /** @brief 设置分区标题文本并保存布局。 */
     bool SetZoneTitle(size_t zoneIndex, const std::wstring& title);
     /** @brief 设置分区材质编号并保存布局。 */
     bool SetZoneMaterial(size_t zoneIndex, int material);
+    /** @brief 设置分区配色（0 默认，1..6 调色板）。 */
+    bool SetZoneAccent(std::size_t zoneIndex, int accent);
+    /** @brief 设置标题图标；空字符串表示不显示。 */
+    bool SetZoneGlyph(std::size_t zoneIndex, const std::wstring& glyph);
+    /** @brief 解析分区实际使用的配色下标（0 表示按页内次序自动分配）。 */
+    std::size_t ResolveZoneAccentIndex(const DesktopZone& zone) const;
     /** @brief 设置分区标题样式并保存布局。 */
     bool SetZoneTitleStyle(size_t zoneIndex, int titleStyle);
     /** @brief 切换分区锁定状态并保存布局。 */
@@ -2200,6 +2209,8 @@ private:
     std::wstring GenerateZoneId() const;
     /** @brief 分区标题使用的文字格式（按令牌字号缓存）。 */
     IDWriteTextFormat* GetZoneTitleTextFormat() const;
+    /** @brief 分区标题图标的彩色 emoji 文字格式（按令牌字号缓存）。 */
+    IDWriteTextFormat* GetZoneGlyphTextFormat() const;
     /** @brief 从画刷缓存取实色画刷（分区绘制用）。 */
     ID2D1SolidColorBrush* GetCachedBrush(
         ID2D1DeviceContext* ctx, const D2D1_COLOR_F& color);
@@ -2211,6 +2222,8 @@ private:
     void PollZoneStyleTokens();
     mutable std::unordered_map<int, ComPtr<IDWriteTextFormat>>
         zoneTitleTextFormats_;
+    mutable std::unordered_map<int, ComPtr<IDWriteTextFormat>>
+        zoneGlyphTextFormats_;
     FILETIME zoneStyleLastWrite_{};
     bool zoneStyleWatchInitialized_ = false;
     /** @brief 处理分区拖动/缩放的指针移动，返回 true 表示已消费。 */
@@ -2826,7 +2839,8 @@ private:
      */
     void DrawD2DTextEllipsis(ID2D1RenderTarget* ctx, const std::wstring& text,
         RECT rect, IDWriteTextFormat* format, const D2D1_COLOR_F& color,
-        DWRITE_TEXT_ALIGNMENT hAlign, DWRITE_PARAGRAPH_ALIGNMENT vAlign, bool ellipsis = true);
+        DWRITE_TEXT_ALIGNMENT hAlign, DWRITE_PARAGRAPH_ALIGNMENT vAlign, bool ellipsis = true,
+        bool colorFont = false);
     /**
      * @brief 绘制集合弹出面板内容。
      * @param ctx D2D 上下文

@@ -46,6 +46,28 @@ bool ReadBool(const JsonValue& object, const char* name, bool fallback)
     return value->boolean;
 }
 
+void DecodeAccent(const JsonValue& object, AccentToken& token)
+{
+    token.panelR = ReadFloat(object, "panelR", token.panelR, 0.0f, 1.0f);
+    token.panelG = ReadFloat(object, "panelG", token.panelG, 0.0f, 1.0f);
+    token.panelB = ReadFloat(object, "panelB", token.panelB, 0.0f, 1.0f);
+    token.panelAlpha =
+        ReadFloat(object, "panelAlpha", token.panelAlpha, 0.0f, 1.0f);
+    token.pillR = ReadFloat(object, "pillR", token.pillR, 0.0f, 1.0f);
+    token.pillG = ReadFloat(object, "pillG", token.pillG, 0.0f, 1.0f);
+    token.pillB = ReadFloat(object, "pillB", token.pillB, 0.0f, 1.0f);
+    token.pillAlpha =
+        ReadFloat(object, "pillAlpha", token.pillAlpha, 0.0f, 1.0f);
+    token.textR = ReadFloat(object, "textR", token.textR, 0.0f, 1.0f);
+    token.textG = ReadFloat(object, "textG", token.textG, 0.0f, 1.0f);
+    token.textB = ReadFloat(object, "textB", token.textB, 0.0f, 1.0f);
+    token.borderR = ReadFloat(object, "borderR", token.borderR, 0.0f, 1.0f);
+    token.borderG = ReadFloat(object, "borderG", token.borderG, 0.0f, 1.0f);
+    token.borderB = ReadFloat(object, "borderB", token.borderB, 0.0f, 1.0f);
+    token.borderAlpha = ReadFloat(object, "borderAlpha", token.borderAlpha,
+        0.0f, 1.0f);
+}
+
 void DecodeMaterial(const JsonValue& object, MaterialToken& token)
 {
     token.tintR = ReadFloat(object, "tintR", token.tintR, 0.0f, 1.0f);
@@ -141,6 +163,89 @@ Tokens::Tokens()
     title.backgroundAlpha = 0.86f;
     title.cornerRatio = 0.5f;
     title.offsetY = 8.0f;
+    title.glyphSize = 15.0f;
+    title.glyphGap = 6.0f;
+    title.textAlpha = 0.95f;
+
+    // 默认调色板。六套色相彼此拉开，同时都压低饱和度：面板底色几乎透明，
+    // 颜色身份主要由标题胶囊承担，因此即使并排也不会互相打架。
+    // 0 号为默认（中性偏暖），新建分区未指定配色时使用。
+    {
+        AccentToken& a = accents[0];
+        a.panelR = 0.96f; a.panelG = 0.97f; a.panelB = 0.99f;
+        a.panelAlpha = 0.10f;
+        a.pillR = 0.99f; a.pillG = 0.93f; a.pillB = 0.88f;
+        a.pillAlpha = 0.92f;
+        a.textR = 0.24f; a.textG = 0.18f; a.textB = 0.14f;
+        a.borderR = 1.0f; a.borderG = 1.0f; a.borderB = 1.0f;
+        a.borderAlpha = 0.30f;
+    }
+    // 1 暖桃（参考图「常用软件」）：奶油桃色胶囊 + 中性面板。
+    {
+        AccentToken& a = accents[1];
+        a.panelR = 0.98f; a.panelG = 0.95f; a.panelB = 0.92f;
+        a.panelAlpha = 0.10f;
+        a.pillR = 0.99f; a.pillG = 0.91f; a.pillB = 0.85f;
+        a.pillAlpha = 0.94f;
+        a.textR = 0.28f; a.textG = 0.18f; a.textB = 0.12f;
+        a.borderR = 1.0f; a.borderG = 0.93f; a.borderB = 0.88f;
+        a.borderAlpha = 0.34f;
+    }
+    // 2 天蓝（参考图「工作文件」）：淡蓝胶囊 + 冷调面板。
+    {
+        AccentToken& a = accents[2];
+        a.panelR = 0.93f; a.panelG = 0.96f; a.panelB = 0.99f;
+        a.panelAlpha = 0.11f;
+        a.pillR = 0.90f; a.pillG = 0.95f; a.pillB = 0.99f;
+        a.pillAlpha = 0.94f;
+        a.textR = 0.10f; a.textG = 0.22f; a.textB = 0.34f;
+        a.borderR = 0.86f; a.borderG = 0.93f; a.borderB = 1.0f;
+        a.borderAlpha = 0.34f;
+    }
+    // 3 暖橙（参考图「正在进行」）：橙红胶囊 + 暖调面板。
+    {
+        AccentToken& a = accents[3];
+        a.panelR = 0.99f; a.panelG = 0.94f; a.panelB = 0.90f;
+        a.panelAlpha = 0.11f;
+        a.pillR = 0.99f; a.pillG = 0.88f; a.pillB = 0.80f;
+        a.pillAlpha = 0.94f;
+        a.textR = 0.34f; a.textG = 0.14f; a.textB = 0.06f;
+        a.borderR = 1.0f; a.borderG = 0.90f; a.borderB = 0.82f;
+        a.borderAlpha = 0.34f;
+    }
+    // 4 薄荷：低饱和绿，用于「归档 / 已完成」这类分区。
+    {
+        AccentToken& a = accents[4];
+        a.panelR = 0.93f; a.panelG = 0.98f; a.panelB = 0.95f;
+        a.panelAlpha = 0.10f;
+        a.pillR = 0.89f; a.pillG = 0.97f; a.pillB = 0.92f;
+        a.pillAlpha = 0.94f;
+        a.textR = 0.10f; a.textG = 0.28f; a.textB = 0.20f;
+        a.borderR = 0.86f; a.borderG = 0.97f; a.borderB = 0.91f;
+        a.borderAlpha = 0.32f;
+    }
+    // 5 薰衣草：低饱和紫，用于「参考 / 收藏」。
+    {
+        AccentToken& a = accents[5];
+        a.panelR = 0.95f; a.panelG = 0.94f; a.panelB = 0.99f;
+        a.panelAlpha = 0.10f;
+        a.pillR = 0.93f; a.pillG = 0.91f; a.pillB = 0.99f;
+        a.pillAlpha = 0.94f;
+        a.textR = 0.22f; a.textG = 0.16f; a.textB = 0.36f;
+        a.borderR = 0.92f; a.borderG = 0.90f; a.borderB = 1.0f;
+        a.borderAlpha = 0.32f;
+    }
+    // 6 石墨：中性灰，用于不想要色彩的分区。
+    {
+        AccentToken& a = accents[6];
+        a.panelR = 0.90f; a.panelG = 0.92f; a.panelB = 0.95f;
+        a.panelAlpha = 0.12f;
+        a.pillR = 0.88f; a.pillG = 0.90f; a.pillB = 0.93f;
+        a.pillAlpha = 0.94f;
+        a.textR = 0.16f; a.textG = 0.18f; a.textB = 0.22f;
+        a.borderR = 0.88f; a.borderG = 0.91f; a.borderB = 0.95f;
+        a.borderAlpha = 0.30f;
+    }
 }
 
 std::wstring GetTokensPath()
@@ -195,6 +300,20 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
             DecodeMaterial(entry, decoded.materials[index + 1]);
         }
     }
+    if (const JsonValue* accents = root.Find("accents");
+        accents && accents->IsArray())
+    {
+        // accents 的下标直接对应配色编号（0 为默认），因此不需要偏移。
+        for (std::size_t index = 0;
+             index < accents->array.size() &&
+                 index < decoded.accents.size();
+             ++index)
+        {
+            const JsonValue& entry = accents->array[index];
+            if (!entry.IsObject()) continue;
+            DecodeAccent(entry, decoded.accents[index]);
+        }
+    }
     if (const JsonValue* title = root.Find("title"); title && title->IsObject())
     {
         decoded.title.height =
@@ -209,6 +328,12 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
             decoded.title.cornerRatio, 0.0f, 0.5f);
         decoded.title.offsetY = ReadFloat(*title, "offsetY",
             decoded.title.offsetY, 0.0f, 64.0f);
+        decoded.title.glyphSize = ReadFloat(*title, "glyphSize",
+            decoded.title.glyphSize, 0.0f, 48.0f);
+        decoded.title.glyphGap = ReadFloat(*title, "glyphGap",
+            decoded.title.glyphGap, 0.0f, 32.0f);
+        decoded.title.textAlpha = ReadFloat(*title, "textAlpha",
+            decoded.title.textAlpha, 0.0f, 1.0f);
     }
     // 索引 0 只是数组占位；材质编号从 1 开始，因此不再镜像。
     out = decoded;
@@ -292,18 +417,46 @@ std::string DefaultJson()
         appendMaterial(text, defaults.materials[index], first);
         first = false;
     }
-    char tail[512]{};
+    text += "\n  ],\n  \"accents\": [\n";
+    bool firstAccent = true;
+    for (std::size_t index = 0; index < defaults.accents.size(); ++index)
+    {
+        const AccentToken& a = defaults.accents[index];
+        char buffer[1024]{};
+        std::snprintf(buffer, sizeof(buffer),
+            "%s    {\n"
+            "      \"panelR\": %.3f, \"panelG\": %.3f, \"panelB\": %.3f,"
+            " \"panelAlpha\": %.3f,\n"
+            "      \"pillR\": %.3f, \"pillG\": %.3f, \"pillB\": %.3f,"
+            " \"pillAlpha\": %.3f,\n"
+            "      \"textR\": %.3f, \"textG\": %.3f, \"textB\": %.3f,\n"
+            "      \"borderR\": %.3f, \"borderG\": %.3f, \"borderB\": %.3f,"
+            " \"borderAlpha\": %.3f\n"
+            "    }",
+            firstAccent ? "" : ",\n",
+            a.panelR, a.panelG, a.panelB, a.panelAlpha,
+            a.pillR, a.pillG, a.pillB, a.pillAlpha,
+            a.textR, a.textG, a.textB,
+            a.borderR, a.borderG, a.borderB, a.borderAlpha);
+        text += buffer;
+        firstAccent = false;
+    }
+    char tail[768]{};
     std::snprintf(tail, sizeof(tail),
         "\n  ],\n"
         "  \"title\": {\n"
         "    \"height\": %.1f, \"paddingX\": %.1f, \"fontSize\": %.1f,\n"
         "    \"backgroundAlpha\": %.3f, \"cornerRatio\": %.3f,"
-        " \"offsetY\": %.1f\n"
+        " \"offsetY\": %.1f,\n"
+        "    \"glyphSize\": %.1f, \"glyphGap\": %.1f,"
+        " \"textAlpha\": %.3f\n"
         "  }\n"
         "}\n",
         defaults.title.height, defaults.title.paddingX,
         defaults.title.fontSize, defaults.title.backgroundAlpha,
-        defaults.title.cornerRatio, defaults.title.offsetY);
+        defaults.title.cornerRatio, defaults.title.offsetY,
+        defaults.title.glyphSize, defaults.title.glyphGap,
+        defaults.title.textAlpha);
     text += tail;
     return text;
 }

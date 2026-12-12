@@ -1,6 +1,7 @@
 #include "zone_rules.h"
 
 #include <iostream>
+#include <string>
 
 namespace
 {
@@ -250,6 +251,51 @@ int main()
                 hitBlocked = true;
         Expect(!hitBlocked, "compact never places onto a blocked cell");
         Expect(placed == 3, "compact fills the free cells");
+    }
+
+    // 配色编号收敛：0 是默认调色板，1..6 是具体配色。
+    Expect(NormalizeAccent(-3) == kAccentDefault,
+        "accent below range clamps to default");
+    Expect(NormalizeAccent(99) == kAccentLast,
+        "accent above range clamps to the last palette entry");
+    Expect(!HasAccent(kAccentDefault), "default accent is not a palette entry");
+    Expect(HasAccent(kAccentFirst) && HasAccent(kAccentLast),
+        "palette bounds report as palette entries");
+
+    // 自动配色：相邻次序必须落在不同配色上，且始终在调色板范围内。
+    {
+        Expect(AutoAccentForOrdinal(0) != AutoAccentForOrdinal(1),
+            "consecutive zones get different automatic accents");
+        Expect(AutoAccentForOrdinal(0) != AutoAccentForOrdinal(2),
+            "zones two apart get different automatic accents");
+        bool inRange = true;
+        for (int ordinal = 0; ordinal < 50; ++ordinal)
+            if (!HasAccent(AutoAccentForOrdinal(ordinal))) inRange = false;
+        Expect(inRange, "automatic accents always land inside the palette");
+        Expect(AutoAccentForOrdinal(-5) == AutoAccentForOrdinal(0),
+            "negative ordinal behaves like the first zone");
+    }
+
+    // 预设图标：索引有效时返回非空，越界返回空串。
+    {
+        Expect(GlyphPresetIndex(GlyphPreset(0)) == 0,
+            "first glyph round-trips through its index");
+        Expect(GlyphPresetIndex(GlyphPreset(kGlyphPresetCount - 1)) ==
+                kGlyphPresetCount - 1,
+            "last glyph round-trips through its index");
+        Expect(GlyphPresetIndex(std::wstring()) == -1,
+            "empty glyph matches no preset");
+        Expect(GlyphPresetIndex(L"not-an-emoji") == -1,
+            "unknown glyph matches no preset");
+        Expect(GlyphPreset(-1)[0] == L'\0' && GlyphPreset(999)[0] == L'\0',
+            "out-of-range glyph preset returns empty");
+        // 预设必须两两不同，否则菜单里会出现重复项。
+        bool duplicate = false;
+        for (int a = 0; a < kGlyphPresetCount && !duplicate; ++a)
+            for (int b = a + 1; b < kGlyphPresetCount && !duplicate; ++b)
+                if (std::wstring(GlyphPreset(a)) == GlyphPreset(b))
+                    duplicate = true;
+        Expect(!duplicate, "glyph presets are distinct");
     }
 
     if (failures != 0)

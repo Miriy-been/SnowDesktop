@@ -173,12 +173,15 @@ void DesktopApp::ShowZoneCreateMenu(POINT screenPoint)
         int spanRows;
         int offsetColumns;
         int offsetRows;
+        int accent;
+        int glyphPreset;
     };
     const UINT kPresetFirst = kContextZonePresetFirst;
+    // 与参考图一致：常用软件=暖桃+🎨，工作文件=天蓝+📁，正在进行=暖橙+🔥。
     const Preset presets[] = {
-        { "zone.preset.apps", 4, 4, 0, 0 },
-        { "zone.preset.work", 3, 3, 4, 0 },
-        { "zone.preset.doing", 3, 3, 4, 3 },
+        { "zone.preset.apps", 4, 4, 0, 0, 1, 0 },
+        { "zone.preset.work", 3, 3, 4, 0, 2, 1 },
+        { "zone.preset.doing", 3, 3, 4, 3, 3, 2 },
     };
     UINT command = kPresetFirst;
     for (const auto& preset : presets)
@@ -206,7 +209,7 @@ void DesktopApp::ShowZoneCreateMenu(POINT screenPoint)
         GridSpan span;
         span.columns = preset.spanColumns;
         span.rows = preset.spanRows;
-        AddZoneAt(cell, span);
+        AddZonePreset(cell, span, preset.accent, preset.glyphPreset);
     }
     else if (chosen == kContextZoneCreate)
     {
@@ -225,6 +228,8 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     if (!menu) return;
     HMENU materialMenu = CreatePopupMenu();
     HMENU titleStyleMenu = CreatePopupMenu();
+    HMENU accentMenu = CreatePopupMenu();
+    HMENU glyphMenu = CreatePopupMenu();
     if (materialMenu)
     {
         const struct
@@ -274,6 +279,73 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
             reinterpret_cast<UINT_PTR>(titleStyleMenu),
             _LW("zone.title_style"));
     }
+    if (accentMenu)
+    {
+        const struct
+        {
+            const char* labelKey;
+        } accents[] = {
+            { "zone.accent.default" },
+            { "zone.accent.peach" },
+            { "zone.accent.sky" },
+            { "zone.accent.amber" },
+            { "zone.accent.mint" },
+            { "zone.accent.lilac" },
+            { "zone.accent.graphite" },
+        };
+        const int current = snowdesktop::zone_rules::NormalizeAccent(zone.accent);
+        UINT command = kContextZoneAccentFirst;
+        for (const auto& entry : accents)
+        {
+            UINT flags = MF_STRING;
+            if (current ==
+                static_cast<int>(command - kContextZoneAccentFirst))
+                flags |= MF_CHECKED;
+            AppendMenuW(accentMenu, flags, command, _LW(entry.labelKey));
+            ++command;
+        }
+        AppendMenuW(menu, MF_POPUP,
+            reinterpret_cast<UINT_PTR>(accentMenu), _LW("zone.accent"));
+    }
+    if (glyphMenu)
+    {
+        const struct
+        {
+            const char* labelKey;
+        } glyphs[] = {
+            { "zone.glyph.apps" },
+            { "zone.glyph.work" },
+            { "zone.glyph.doing" },
+            { "zone.glyph.archive" },
+            { "zone.glyph.reference" },
+            { "zone.glyph.play" },
+            { "zone.glyph.tools" },
+            { "zone.glyph.important" },
+        };
+        const int currentGlyph =
+            snowdesktop::zone_rules::GlyphPresetIndex(zone.glyph);
+        UINT command = kContextZoneGlyphFirst;
+        for (int index = 0; index < snowdesktop::zone_rules::kGlyphPresetCount;
+            ++index)
+        {
+            UINT flags = MF_STRING;
+            if (currentGlyph == index) flags |= MF_CHECKED;
+            // Show the actual emoji in front of its label so the menu previews
+            // the result instead of only naming it.
+            std::wstring label(
+                snowdesktop::zone_rules::GlyphPreset(index));
+            label += L"  ";
+            label += _LW(glyphs[index].labelKey);
+            AppendMenuW(glyphMenu, flags, command, label.c_str());
+            ++command;
+        }
+        AppendMenuW(glyphMenu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(glyphMenu,
+            zone.glyph.empty() ? (MF_STRING | MF_CHECKED) : MF_STRING,
+            kContextZoneGlyphClear, _LW("zone.glyph.none"));
+        AppendMenuW(menu, MF_POPUP,
+            reinterpret_cast<UINT_PTR>(glyphMenu), _LW("zone.glyph"));
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextZoneRename, _LW("zone.rename"));
     AppendMenuW(menu, zone.locked ? MF_STRING : MF_STRING,
@@ -297,6 +369,12 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
             L"\uF031", MenuIconFont::FluentRegular);
     if (titleStyleMenu)
         SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(titleStyleMenu),
+            L"\uF3A5", MenuIconFont::FluentRegular);
+    if (accentMenu)
+        SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(accentMenu),
+            L"\uF031", MenuIconFont::FluentRegular);
+    if (glyphMenu)
+        SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(glyphMenu),
             L"\uF3A5", MenuIconFont::FluentRegular);
     SetMenuItemIcon(menu, kContextZoneRename, L"\U000F0A39",
         MenuIconFont::FluentRegular);
@@ -349,7 +427,23 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
         SetZoneTitleStyle(zoneIndex,
             static_cast<int>(command - kContextZoneTitlePill));
         break;
+    case kContextZoneGlyphClear:
+        SetZoneGlyph(zoneIndex, std::wstring());
+        break;
     default:
+        if (command >= kContextZoneAccentFirst &&
+            command <= kContextZoneAccentLast)
+        {
+            SetZoneAccent(zoneIndex,
+                static_cast<int>(command - kContextZoneAccentFirst));
+        }
+        else if (command >= kContextZoneGlyphFirst &&
+            command <= kContextZoneGlyphLast)
+        {
+            SetZoneGlyph(zoneIndex, std::wstring(
+                snowdesktop::zone_rules::GlyphPreset(
+                    static_cast<int>(command - kContextZoneGlyphFirst))));
+        }
         break;
     }
     RestoreInteractionInputFocus();

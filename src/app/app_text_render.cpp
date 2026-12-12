@@ -559,7 +559,8 @@ void DesktopApp::DrawD2DText(ID2D1RenderTarget* ctx, const std::wstring& text,
 
 void DesktopApp::DrawD2DTextEllipsis(ID2D1RenderTarget* ctx, const std::wstring& text,
     RECT rect, IDWriteTextFormat* format, const D2D1_COLOR_F& color,
-    DWRITE_TEXT_ALIGNMENT hAlign, DWRITE_PARAGRAPH_ALIGNMENT vAlign, bool ellipsis)
+    DWRITE_TEXT_ALIGNMENT hAlign, DWRITE_PARAGRAPH_ALIGNMENT vAlign, bool ellipsis,
+    bool colorFont)
 {
     if (!ctx || !format || text.empty() || IsRectEmptyRect(rect) || !dwriteFactory_) return;
     if (ctx != brushCacheContext_ || brushCache_.size() >= 512)
@@ -592,7 +593,14 @@ void DesktopApp::DrawD2DTextEllipsis(ID2D1RenderTarget* ctx, const std::wstring&
         if (SUCCEEDED(dwriteFactory_->CreateEllipsisTrimmingSign(format, &sign)) && sign)
             layout->SetTrimming(&trimming, sign.Get());
     }
+    D2D1_DRAW_TEXT_OPTIONS options = D2D1_DRAW_TEXT_OPTIONS_CLIP;
+    // Colour-emoji glyphs need this flag; without it DirectWrite draws the
+    // monochrome outline fallback. Opt-in so ordinary text keeps its existing
+    // rendering path exactly.
+    if (colorFont)
+        options = static_cast<D2D1_DRAW_TEXT_OPTIONS>(
+            options | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
     ctx->DrawTextLayout(
         D2D1::Point2F(static_cast<float>(rect.left), static_cast<float>(rect.top)),
-        layout.Get(), it->second.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        layout.Get(), it->second.Get(), options);
 }

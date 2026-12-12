@@ -628,6 +628,7 @@ void DesktopApp::LoadLayoutSlots()
             zone.pageId == kDockPageId)
             continue;
         zone.title = Utf8ToWide(saved.title);
+        zone.glyph = Utf8ToWide(saved.glyph);
         zone.gridCell.pageId = zone.pageId;
         zone.gridCell.column = saved.column;
         zone.gridCell.row = saved.row;
@@ -635,6 +636,8 @@ void DesktopApp::LoadLayoutSlots()
         zone.gridSpan.rows = std::max(1, saved.height);
         zone.material = snowdesktop::zone_rules::NormalizeMaterial(
             saved.material);
+        zone.accent = snowdesktop::zone_rules::NormalizeAccent(
+            saved.accent);
         zone.titleStyle = snowdesktop::zone_rules::NormalizeTitleStyle(
             saved.titleStyle);
         zone.locked = saved.locked;
@@ -1117,7 +1120,9 @@ bool DesktopApp::SaveLayoutSlots()
              << ", \"w\": " << std::max(1, zone.gridSpan.columns)
              << ", \"h\": " << std::max(1, zone.gridSpan.rows)
              << ", \"title\": \"" << JsonEscapeUtf8(zone.title)
+             << "\", \"glyph\": \"" << JsonEscapeUtf8(zone.glyph)
              << "\", \"material\": " << zone.material
+             << ", \"accent\": " << zone.accent
              << ", \"titleStyle\": " << zone.titleStyle
              << ", \"locked\": " << (zone.locked ? "true" : "false")
              << " }";

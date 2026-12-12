@@ -223,6 +223,11 @@ constexpr UINT kContextZoneRename = 41830;
 constexpr UINT kContextZoneLock = 41831;
 constexpr UINT kContextZoneDelete = 41832;
 constexpr UINT kContextZoneCompact = 41833;
+constexpr UINT kContextZoneAccentFirst = 41834;  // 41834..41840 对应配色 0..6
+constexpr UINT kContextZoneAccentLast = 41840;
+constexpr UINT kContextZoneGlyphFirst = 41841;   // 41841..41848 对应预设图标
+constexpr UINT kContextZoneGlyphLast = 41848;
+constexpr UINT kContextZoneGlyphClear = 41849;
 constexpr UINT kContextCollectFirst = 41560;
 constexpr UINT kContextCollectLast  = 41590;
 // 分页圆点指示器右键菜单（收集区段与 Lua 组件菜单区段之间的空档）

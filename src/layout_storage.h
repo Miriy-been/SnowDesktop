@@ -98,7 +98,9 @@ struct ZoneRecord
     int width = 1;
     int height = 1;
     std::string title;
-    int material = 0;
+    std::string glyph;
+    int material = 1;
+    int accent = 0;
     int titleStyle = 0;
     bool locked = false;
 };

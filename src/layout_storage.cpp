@@ -533,8 +533,12 @@ bool DecodeZones(const JsonValue& root, Document& document,
             !ReadInteger(object, "h", path + ".h", record.height, nullptr) ||
             !ReadString(object, "title", path + ".title",
                 record.title, nullptr) ||
+            !ReadString(object, "glyph", path + ".glyph",
+                record.glyph, nullptr) ||
             !ReadInteger(object, "material", path + ".material",
                 record.material, nullptr) ||
+            !ReadOptionalInteger(object, "accent", path + ".accent",
+                record.accent, nullptr) ||
             !ReadInteger(object, "titleStyle", path + ".titleStyle",
                 record.titleStyle, nullptr) ||
             !ReadBoolean(object, "locked", path + ".locked",

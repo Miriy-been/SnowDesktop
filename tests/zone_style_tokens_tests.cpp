@@ -52,6 +52,26 @@ int main()
     Check(defaults.materials[2].contentTheme == 1 &&
             defaults.materials[1].contentTheme == 0,
         "materials carry their own content theme");
+    Check(defaults.accents.size() == zs::kAccentCount,
+        "tokens expose the expected accent count");
+    // 调色板必须彼此可区分：面板与胶囊的色相都要拉开。
+    {
+        bool allDistinct = true;
+        for (std::size_t a = 0; a < defaults.accents.size() && allDistinct; ++a)
+            for (std::size_t b = a + 1; b < defaults.accents.size(); ++b)
+            {
+                const auto& x = defaults.accents[a];
+                const auto& y = defaults.accents[b];
+                const float pillDelta =
+                    std::abs(x.pillR - y.pillR) +
+                    std::abs(x.pillG - y.pillG) +
+                    std::abs(x.pillB - y.pillB);
+                if (pillDelta < 0.02f) allDistinct = false;
+            }
+        Check(allDistinct, "every accent has a distinguishable pill colour");
+    }
+    Check(defaults.title.glyphSize > 0.0f,
+        "default glyph size is positive");
 
     // 2. 默认 JSON 可被自己解析回来，且数值一致。
     const std::string json = DefaultJsonText();
@@ -68,6 +88,15 @@ int main()
     Check(std::abs(loaded.materials[4].blurRadius -
             defaults.materials[4].blurRadius) < 0.01f,
         "material blur radius round-trips");
+    Check(std::abs(loaded.accents[1].pillR -
+            defaults.accents[1].pillR) < 0.01f,
+        "accent pill colour round-trips");
+    Check(std::abs(loaded.accents[6].panelAlpha -
+            defaults.accents[6].panelAlpha) < 0.01f,
+        "last accent panel alpha round-trips");
+    Check(std::abs(loaded.title.glyphSize -
+            defaults.title.glyphSize) < 0.01f,
+        "glyph size round-trips");
 
     // 3. 缺字段时沿用默认值而不是归零。
     WriteFile(path, R"({ "title": { "fontSize": 20.0 } })");

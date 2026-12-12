@@ -52,17 +52,55 @@ struct MaterialToken
 struct TitleToken
 {
     /** 胶囊高度（CU）。 */
-    float height = 24.0f;
+    float height = 26.0f;
     /** 左右内边距（CU）。 */
-    float paddingX = 9.0f;
+    float paddingX = 11.0f;
     /** 字号（CU）。 */
     float fontSize = 13.0f;
     /** 胶囊底色不透明度（0-1）。 */
-    float backgroundAlpha = 0.92f;
+    float backgroundAlpha = 0.86f;
     /** 胶囊圆角相对自身高度的比例（0-0.5）。 */
     float cornerRatio = 0.5f;
     /** 标题与面板上边缘的距离（CU）。 */
-    float offsetY = 6.0f;
+    float offsetY = 8.0f;
+    /** 标题图标字号（CU）；0 表示不显示图标。 */
+    float glyphSize = 15.0f;
+    /** 图标与文字之间的间距（CU）。 */
+    float glyphGap = 6.0f;
+    /** 标题文字的不透明度（0-1）。 */
+    float textAlpha = 0.95f;
+};
+
+/**
+ * @brief 一套分区配色。
+ *
+ * 配色只决定颜色身份：面板底色、标题胶囊底色、边框与图标底色各自独立，
+ * 这样同一材质下不同分区也能一眼区分。面板与胶囊都保持半透明，因此仍能
+ * 透出壁纸，不会变成不透明的色块。
+ */
+struct AccentToken
+{
+    /** 面板底色（RGB，0-1）。 */
+    float panelR = 0.96f;
+    float panelG = 0.97f;
+    float panelB = 0.99f;
+    /** 面板底色不透明度（0-1）。 */
+    float panelAlpha = 0.10f;
+    /** 标题胶囊底色（RGB，0-1）。 */
+    float pillR = 0.99f;
+    float pillG = 0.93f;
+    float pillB = 0.88f;
+    /** 标题胶囊不透明度（0-1）。 */
+    float pillAlpha = 0.92f;
+    /** 标题文字颜色（RGB，0-1）。 */
+    float textR = 0.24f;
+    float textG = 0.18f;
+    float textB = 0.14f;
+    /** 边框颜色（RGB，0-1）与不透明度。 */
+    float borderR = 1.0f;
+    float borderG = 1.0f;
+    float borderB = 1.0f;
+    float borderAlpha = 0.30f;
 };
 
 /** 面板相对网格跨度矩形的内缩（CU）。 */
@@ -76,16 +114,20 @@ inline constexpr float kEdgeBandCu = 10.0f;
 inline constexpr std::size_t kMaterialCount = 5;
 /** 可选材质数量（1..4），与 zone_rules::kMaterialCount 一致。 */
 inline constexpr std::size_t kOverrideMaterialCount = kMaterialCount - 1;
+/** 调色板长度：索引 0 为默认配色，1..6 为可区分的六套配色。 */
+inline constexpr std::size_t kAccentCount = 7;
 
 /**
  * @brief 全部令牌。
  *
  * 索引 0 未使用：材质编号从 1 开始（1 浅色磨砂、2 深色磨砂、3 纯色、
  * 4 亚克力），与 zone_rules::NormalizeMaterial 的取值范围一致。
+ * accents 的索引 0 是默认配色，1..6 对应 zone_rules 的配色编号。
  */
 struct Tokens
 {
     std::array<MaterialToken, kMaterialCount> materials{};
+    std::array<AccentToken, kAccentCount> accents{};
     TitleToken title{};
 
     Tokens();

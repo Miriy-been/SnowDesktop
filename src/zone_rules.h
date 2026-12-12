@@ -33,10 +33,79 @@ inline constexpr int kTitleStyleCount = 3;
 inline constexpr int kDefaultSpanColumns = 4;
 inline constexpr int kDefaultSpanRows = 4;
 
+/**
+ * 分区配色（accent）编号：0 为默认调色板，1..N 对应 zone-style.json 的
+ * accents[]。配色只决定颜色身份，与材质（表面处理）相互独立。
+ */
+inline constexpr int kAccentDefault = 0;
+inline constexpr int kAccentFirst = 1;
+/** 与 zone_style_tokens::kAccentCount 保持一致。 */
+inline constexpr int kAccentLast = 6;
+inline constexpr int kAccentCount = kAccentLast - kAccentFirst + 1;
+
 /** @brief 把任意取值收敛到合法材质编号（已移除的 0 归一为 1）。 */
 constexpr int NormalizeMaterial(int value) noexcept
 {
     return std::clamp(value, kMaterialFirst, kMaterialLast);
+}
+
+/** @brief 把任意取值收敛到合法配色编号；0 表示默认调色板。 */
+constexpr int NormalizeAccent(int value) noexcept
+{
+    return std::clamp(value, kAccentDefault, kAccentLast);
+}
+
+/** @brief 判断该配色是否指向调色板中的具体一项（而非默认）。 */
+constexpr bool HasAccent(int value) noexcept
+{
+    return value >= kAccentFirst && value <= kAccentLast;
+}
+
+/**
+ * @brief 未指定配色时，按分区在页面内的次序自动分配一套配色。
+ *
+ * 这样同一页上的分区天然颜色互不相同，不需要用户逐个手动指定；超过
+ * 调色板长度后循环使用。用户显式指定过的配色不会被这个规则覆盖。
+ */
+constexpr int AutoAccentForOrdinal(int ordinal) noexcept
+{
+    const int safe = ordinal > 0 ? ordinal : 0;
+    return kAccentFirst + (safe % kAccentCount);
+}
+
+/**
+ * @brief 标题图标的预设清单。
+ *
+ * 这些是标准 emoji 字符，由 Segoe UI Emoji 以彩色位图绘制，因此不需要
+ * 额外的图标资源文件。索引 0 表示「不显示图标」。
+ */
+inline constexpr int kGlyphPresetCount = 8;
+
+/** @brief 返回第 index 个预设图标；越界返回空字符串（即不显示）。 */
+inline const wchar_t* GlyphPreset(int index) noexcept
+{
+    // 顺序与右键菜单一致：常用软件、工作文件、正在进行、归档、参考、
+    // 娱乐、工具、重要。
+    static constexpr const wchar_t* kPresets[kGlyphPresetCount] = {
+        L"\U0001F3A8", // 🎨 常用软件
+        L"\U0001F4C1", // 📁 工作文件
+        L"\U0001F525", // 🔥 正在进行
+        L"\U0001F4E6", // 📦 归档
+        L"\U0001F4CC", // 📌 参考
+        L"\U0001F3AE", // 🎮 娱乐
+        L"\U0001F6E0", // 🛠 工具
+        L"\u2B50",     // ⭐ 重要
+    };
+    if (index < 0 || index >= kGlyphPresetCount) return L"";
+    return kPresets[index];
+}
+
+/** @brief 返回图标在预设清单中的下标；未匹配返回 -1。 */
+inline int GlyphPresetIndex(const std::wstring& glyph) noexcept
+{
+    for (int index = 0; index < kGlyphPresetCount; ++index)
+        if (glyph == GlyphPreset(index)) return index;
+    return -1;
 }
 
 /** @brief 把任意取值收敛到合法标题样式。 */
