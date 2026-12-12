@@ -162,12 +162,15 @@ Tokens::Tokens()
     title.fontSize = 13.0f;
     title.backgroundAlpha = 0.86f;
     title.cornerRatio = 0.5f;
-    title.offsetY = 8.0f;
+    // 0 表示胶囊下缘紧贴面板上边缘；负值可继续向面板方向微调。
+    title.offsetY = 0.0f;
+    // 与参考图对齐：胶囊左缘从面板左边缘再往内缩一点。
+    title.offsetX = 12.0f;
     title.glyphSize = 15.0f;
     title.glyphGap = 6.0f;
     title.textAlpha = 0.95f;
-    // 默认把胶囊放在面板上方外侧，避免压住第一行图标。
-    title.placement = 1;
+    // 默认跌骑面板上边缘，与参考图一致。
+    title.placement = 2;
     // 1.0 表示完全采用 accents[] 每套配色自带的 panelAlpha。
     panel.opacity = 1.0f;
 
@@ -331,7 +334,9 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
         decoded.title.cornerRatio = ReadFloat(*title, "cornerRatio",
             decoded.title.cornerRatio, 0.0f, 0.5f);
         decoded.title.offsetY = ReadFloat(*title, "offsetY",
-            decoded.title.offsetY, 0.0f, 64.0f);
+            decoded.title.offsetY, -64.0f, 64.0f);
+        decoded.title.offsetX = ReadFloat(*title, "offsetX",
+            decoded.title.offsetX, -64.0f, 64.0f);
         decoded.title.glyphSize = ReadFloat(*title, "glyphSize",
             decoded.title.glyphSize, 0.0f, 48.0f);
         decoded.title.glyphGap = ReadFloat(*title, "glyphGap",
@@ -339,7 +344,7 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
         decoded.title.textAlpha = ReadFloat(*title, "textAlpha",
             decoded.title.textAlpha, 0.0f, 1.0f);
         decoded.title.placement = ReadInt(*title, "placement",
-            decoded.title.placement, 0, 1);
+            decoded.title.placement, 0, 2);
     }
     if (const JsonValue* panel = root.Find("panel"); panel && panel->IsObject())
     {
@@ -458,7 +463,7 @@ std::string DefaultJson()
         "  \"title\": {\n"
         "    \"height\": %.1f, \"paddingX\": %.1f, \"fontSize\": %.1f,\n"
         "    \"backgroundAlpha\": %.3f, \"cornerRatio\": %.3f,"
-        " \"offsetY\": %.1f,\n"
+        " \"offsetY\": %.1f, \"offsetX\": %.1f,\n"
         "    \"glyphSize\": %.1f, \"glyphGap\": %.1f,"
         " \"textAlpha\": %.3f, \"placement\": %d\n"
         "  },\n"
@@ -469,6 +474,7 @@ std::string DefaultJson()
         defaults.title.height, defaults.title.paddingX,
         defaults.title.fontSize, defaults.title.backgroundAlpha,
         defaults.title.cornerRatio, defaults.title.offsetY,
+        defaults.title.offsetX,
         defaults.title.glyphSize, defaults.title.glyphGap,
         defaults.title.textAlpha, defaults.title.placement,
         defaults.panel.opacity);

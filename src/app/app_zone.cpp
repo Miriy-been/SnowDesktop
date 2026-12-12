@@ -76,8 +76,11 @@ RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
         std::lround(title.height * scale)));
     const int inset = std::max(0, static_cast<int>(
         std::lround(kZoneInsetCu * scale)));
-    const int offsetY = std::max(0, static_cast<int>(
-        std::lround(title.offsetY * scale)));
+    // offsetY may be negative so the pill can be nudged toward the panel edge.
+    const int offsetY = static_cast<int>(
+        std::lround(title.offsetY * scale));
+    const int offsetX = static_cast<int>(
+        std::lround(title.offsetX * scale));
 
     IDWriteTextFormat* format = GetZoneTitleTextFormat();
     float textWidth = 0.0f;
@@ -109,15 +112,16 @@ RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
     const int width = std::max(
         height,
         padX * 2 + glyphWidth + static_cast<int>(std::lround(textWidth)));
-    const int left = zone.bounds.left + inset;
-    // placement 1 puts the pill fully above the panel, so it can never overlap
-    // the first icon row regardless of glyphSize/glyphGap. placement 0 keeps the
-    // legacy inside-the-panel position.
-    const int panelTop = static_cast<int>(zone.bounds.top);
-    const int top = title.placement >= 1
-        ? std::max(0, panelTop + inset - height - offsetY)
-        : panelTop + inset + offsetY;
-    return MakeRect(left, top, left + width, top + height);
+    const int left = zone.bounds.left + inset + offsetX;
+    // Anchor on the panel's visible top edge (bounds.top + inset) and straddle
+    // it by default, matching the reference design. The pill is drawn above the
+    // icon layer (DrawZones runs before icons), so a straddling pill sits on the
+    // panel edge rather than covering an icon.
+    const int panelTop = static_cast<int>(zone.bounds.top) + inset;
+    const int pageTop = page ? static_cast<int>(page->bounds.top) : 0;
+    const auto pill = snowdesktop::zone_rules::PlaceZonePillVertically(
+        panelTop, height, offsetY, title.placement, pageTop);
+    return MakeRect(left, pill.top, left + width, pill.bottom);
 }
 
 IDWriteTextFormat* DesktopApp::GetZoneTitleTextFormat() const

@@ -61,14 +61,15 @@ struct TitleToken
     float backgroundAlpha = 0.86f;
     /** 胶囊圆角相对自身高度的比例（0-0.5）。 */
     float cornerRatio = 0.5f;
-    /** 标题与面板上边缘的距离（CU）。 */
-    float offsetY = 8.0f;
+    /** 标题与面板上边缘的距离（CU）。0 表示紧贴面板上边缘。 */
+    float offsetY = 0.0f;
+    /** 标题胶囊相对面板左边缘的额外水平偏移（CU）。 */
+    float offsetX = 0.0f;
     /**
-     * 标题胶囊相对面板的纵向位置：
-     * 0 面板内部（旧行为，会压住第一行图标），
-     * 1 面板上方外侧（默认，无论图标大小都不遮挡）。
+     * 标题胶囊相对面板上边缘的贴靠方式：
+     * 0 面板内部（旧行为），1 完全在面板上方，2 跨骑面板上边缘（默认）。
      */
-    int placement = 1;
+    int placement = 2;
     /** 标题图标字号（CU）；0 表示不显示图标。 */
     float glyphSize = 15.0f;
     /** 图标与文字之间的间距（CU）。 */

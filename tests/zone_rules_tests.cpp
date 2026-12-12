@@ -322,6 +322,41 @@ int main()
             "explicit 100 percent is fully opaque");
     }
 
+    // 胶囊纵向定位：三档贴靠方式。
+    {
+        const int panelTop = 103;  // bounds.top + inset
+        // 跨骑（默认）：胶囊纵向中心落在面板上边缘。
+        const auto straddle = PlaceZonePillVertically(panelTop, 26, 0, 2, 0);
+        Expect(straddle.top == panelTop - 13,
+            "straddle placement centres the pill on the panel edge");
+        Expect(straddle.bottom == panelTop + 13,
+            "straddle placement crosses the panel edge");
+        Expect(PillOverlapIntoPanel(straddle, panelTop) == 13,
+            "straddle reports half the pill inside the panel");
+
+        // 完全在上方。
+        const auto above = PlaceZonePillVertically(panelTop, 26, 0, 1, 0);
+        Expect(above.bottom == panelTop,
+            "above placement puts the pill bottom on the panel edge");
+        Expect(PillOverlapIntoPanel(above, panelTop) == 0,
+            "above placement does not enter the panel");
+
+        // 面板内部（旧行为）。
+        const auto inside = PlaceZonePillVertically(panelTop, 26, 8, 0, 0);
+        Expect(inside.top == panelTop + 8,
+            "legacy placement keeps the pill inside the panel");
+
+        // 正 offsetY 把胶囊上移。
+        const auto lifted = PlaceZonePillVertically(panelTop, 26, 6, 2, 0);
+        Expect(lifted.bottom == panelTop + 13 - 6,
+            "positive offsetY lifts the straddling pill");
+
+        // 页面顶部钳制：第一行分区不得把胶囊顶出屏幕。
+        const auto clamped = PlaceZonePillVertically(panelTop, 26, 0, 2, 90);
+        Expect(clamped.top == 90, "pill clamps to the page top edge");
+        Expect(clamped.bottom == 90 + 26, "clamped pill keeps its height");
+    }
+
     if (failures != 0)
     {
         std::cerr << failures << " zone rule check(s) failed\n";

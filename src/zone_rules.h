@@ -152,6 +152,56 @@ constexpr int NormalizeTitleStyle(int value) noexcept
     return std::clamp(value, 0, kTitleStyleCount - 1);
 }
 
+/** 标题胶囊的纵向范围（top / bottom，物理像素）。 */
+struct PillVerticalSpan
+{
+    int top = 0;
+    int bottom = 0;
+};
+
+/**
+ * @brief 计算标题胶囊的纵向矩形。
+ *
+ * 以**面板可见上边缘**为锚点，三档贴靠方式：
+ *   2 跨骑（默认）：胶囊纵向中心落在面板上边缘，与参考图一致；
+ *   1 完全在面板上方；
+ *   0 面板内部（旧行为）。
+ *
+ * @param panelTop   面板可见上边缘（已含 kPanelInsetCu 内缩）。
+ * @param pillHeight 胶囊高度。
+ * @param offsetY    额外纵向偏移；正值把胶囊上移。
+ * @param placement  贴靠方式，见上。
+ * @param pageTop    页面可用上边缘，避免第一行分区把胶囊顶出屏幕。
+ */
+constexpr PillVerticalSpan PlaceZonePillVertically(int panelTop,
+    int pillHeight, int offsetY, int placement, int pageTop) noexcept
+{
+    const int height = pillHeight > 0 ? pillHeight : 1;
+    int top = 0;
+    if (placement >= 2)
+        top = panelTop - height / 2 - offsetY;
+    else if (placement == 1)
+        top = panelTop - height - offsetY;
+    else
+        top = panelTop + offsetY;
+    if (top < pageTop) top = pageTop;
+    return PillVerticalSpan{ top, top + height };
+}
+
+/**
+ * @brief 胶囊跨骑面板时，压进面板的那部分高度。
+ *
+ * 用于绘制与命中测试：跨骑模式下胶囊有一半落在面板内侧。
+ */
+constexpr int PillOverlapIntoPanel(const PillVerticalSpan& pill,
+    int panelTop) noexcept
+{
+    if (pill.bottom <= panelTop) return 0;
+    const int overlap = pill.bottom - panelTop;
+    const int height = pill.bottom - pill.top;
+    return overlap < height ? overlap : height;
+}
+
 /**
  * @brief 把跨度和起点一起收进页面范围。
  *
