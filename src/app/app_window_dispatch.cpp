@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "../desktop_keyboard_rules.h"
 
 // Static window-procedure dispatch adapters.

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "../demo_collection_rules.h"
 #include "../collection_titleless_rules.h"
 #include "../menu_fluent_glyphs.h"

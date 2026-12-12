@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "dock_platform_helpers.h"
 #include "../desktop_keyboard_rules.h"
 #include "../widget_engine_settings_backend.h"

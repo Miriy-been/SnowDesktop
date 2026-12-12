@@ -252,6 +252,17 @@ void DesktopApp::CommitRename(bool cancel)
         return;
     }
 
+    if (renameController_.IsZone())
+    {
+        const std::size_t zoneIndex = renameController_.Index();
+        renameController_.Reset();
+        if (!cancel && zoneIndex < zones_.size() &&
+            newName != zones_[zoneIndex].title)
+            SetZoneTitle(zoneIndex, newName);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+
     if (renameController_.IsWidget())
     {
         if (!cancel && renameIndex < widgets_.size())

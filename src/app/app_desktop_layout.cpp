@@ -79,6 +79,11 @@ void DesktopApp::LayoutItems()
         ApplyWidgetFreePlacementTransform(widget);
     }
 
+    // Zones are page-level decorations anchored to the same grid. A zone whose
+    // page is not currently mapped to a monitor gets an empty rectangle, which
+    // keeps it off screen without touching its stored cell.
+    LayoutZones();
+
     // A monitor/grid resize can clamp several anchors into the same cells.
     // Resolve that collision using the existing overflow-page placement path;
     // never perform this automatic adaptation during a live drag preview.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "widgets_page_presenter.h"
+#include "widgets_page_operation_result.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -37,18 +38,6 @@ struct WidgetsPageHostInstance
     std::wstring packageId;
     std::wstring displayName;
     bool settingsAvailable = false;
-};
-
-struct WidgetsPageHostOperationResult
-{
-    bool succeeded = false;
-    bool changed = false;
-    std::wstring message;
-
-    [[nodiscard]] static WidgetsPageHostOperationResult Success(
-        bool changed = true, std::wstring message = {});
-    [[nodiscard]] static WidgetsPageHostOperationResult Failure(
-        std::wstring message);
 };
 
 /**

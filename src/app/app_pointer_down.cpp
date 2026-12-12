@@ -1288,6 +1288,28 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
         }
     }
 
+    // ── Page zone chrome ───────────────────────────────────
+    // Only the title pill and the bottom-right handle belong to the zone.
+    // The panel interior passes through so icons keep their normal behaviour.
+    {
+        int zonePart = 0;
+        const std::size_t zoneIndex = HitTestZone(pt, zonePart);
+        if (zoneIndex < zones_.size() && zonePart != 0 &&
+            !zones_[zoneIndex].locked)
+        {
+            zoneDragIndex_ = zoneIndex;
+            zoneDragPart_ = zonePart;
+            zoneDragStartPoint_ = pt;
+            zoneDragStartCell_ = zones_[zoneIndex].gridCell;
+            zoneDragStartSpan_ = zones_[zoneIndex].gridSpan;
+            zoneDragActive_ = true;
+            ClearSelection();
+            SetCapture(hwnd_);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+    }
+
     // ── Desktop icon hit-test ───────────────────────────────
     DesktopIcon* hit = HitTestIcon(pt);
     mouseDownHit_ = hit;

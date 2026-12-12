@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "shell_change_notification.h"
 #include "../desktop_keyboard_rules.h"
 #include "../drag_input_rules.h"
@@ -894,6 +895,19 @@ LRESULT DesktopApp::HandleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                         return 0;
                     }
                 }
+            }
+        }
+
+        // Double-click on a zone title pill renames it. The panel interior
+        // deliberately keeps double-click behaviour for icons underneath.
+        {
+            int zonePart = 0;
+            const std::size_t zoneIndex = HitTestZone(pt, zonePart);
+            if (zoneIndex < zones_.size() && zonePart == 1 &&
+                !zones_[zoneIndex].locked)
+            {
+                BeginZoneRename(zoneIndex);
+                return 0;
             }
         }
 

@@ -11,6 +11,13 @@ if (NOT CMAKE_GENERATOR MATCHES "^Visual Studio ")
         "SnowDesktop WinUI 3 requires a Visual Studio/MSBuild generator")
 endif()
 
+# Local-iteration switch for the incremental link. Off by default so release
+# and packaged artifacts keep FULL debug info and a deterministic non-incremental
+# link. Enable only for interactive desktop work:
+#   cmake --preset release -DSNOWDESKTOP_DEV_FAST_LINK=ON
+set(SNOWDESKTOP_DEV_FAST_LINK OFF CACHE BOOL
+    "Enable the incremental link for local desktop iteration (never ship this)")
+
 file(READ "${CMAKE_SOURCE_DIR}/version.json" VERSION_JSON)
 string(JSON SNOWDESKTOP_VERSION GET "${VERSION_JSON}" "version")
 
@@ -250,6 +257,9 @@ set(SNOWDESKTOP_SOURCES
     src/app/app_widget_composition.cpp
     src/app/app_widget_placement.cpp
     src/app/app_widget_refresh.cpp
+    src/app/app_zone.cpp
+    src/app/app_zone_menu.cpp
+    src/zone_style_tokens.cpp
     src/app/drag_drop_controller.cpp
     src/app/drag_render_cache.cpp
     src/app/ole_drag_drop_adapter.cpp
@@ -813,7 +823,9 @@ target_include_directories(SnowDesktop PRIVATE
 
 if (MSVC)
     set_property(TARGET SnowDesktop PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_compile_options(SnowDesktop PRIVATE /MP4 /bigobj /W4 /permissive- /EHsc /utf-8 /Z7)
+    # /MP12 matches this repository's 12-thread reference machine. The value is
+    # a maximum, so smaller hosts simply use fewer parallel compiler processes.
+    target_compile_options(SnowDesktop PRIVATE /MP12 /bigobj /W4 /permissive- /EHsc /utf-8 /Z7)
     target_compile_definitions(SnowDesktop PRIVATE
         _UNICODE UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS
         WINVER=0x0A00 _WIN32_WINNT=0x0A00
@@ -848,6 +860,12 @@ if (MSVC)
         "/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
         /DELAYLOAD:Microsoft.UI.Windowing.Core.dll
         /DEBUG:FULL /INCREMENTAL:NO /OPT:REF /OPT:ICF)
+    if (SNOWDESKTOP_DEV_FAST_LINK)
+        # Local iteration only. Release artifacts must keep FULL debug info and
+        # a non-incremental link so shipped binaries stay reproducible.
+        target_compile_definitions(SnowDesktop PRIVATE SNOWDESKTOP_DEV_FAST_LINK=1)
+        target_link_options(SnowDesktop PRIVATE /INCREMENTAL)
+    endif()
 else()
     target_compile_options(SnowDesktop PRIVATE -Wall -Wextra -pedantic)
     target_compile_definitions(SnowDesktop PRIVATE
@@ -1964,6 +1982,23 @@ if (BUILD_TESTING)
         SOURCES tests/desktop_keyboard_rules_tests.cpp
         INCLUDE_DIRECTORIES src
         LABELS contract interaction shell)
+
+    snowdesktop_add_test(
+        SnowDesktopZoneRulesTests
+        zone_rules
+        SOURCES tests/zone_rules_tests.cpp
+        INCLUDE_DIRECTORIES src
+        LABELS core contract rules)
+
+    snowdesktop_add_test(
+        SnowDesktopZoneStyleTokensTests
+        zone_style_tokens
+        SOURCES
+            tests/zone_style_tokens_tests.cpp
+            src/zone_style_tokens.cpp
+            src/atomic_file.cpp
+        INCLUDE_DIRECTORIES src
+        LABELS core contract rules)
 
     snowdesktop_add_test(
         SnowDesktopIconRenderRulesTests

@@ -208,6 +208,20 @@ constexpr UINT kContextGridRecommended169Last = 41418;
 constexpr UINT kContextGridRecommended1610First = 41419;
 constexpr UINT kContextGridRecommended1610Last = 41423;
 constexpr UINT kContextDisplayAppearanceMore = 41424;
+// 页内分区（纯视觉版面对象）：创建、材质、标题样式、重命名、锁定、删除。
+constexpr UINT kContextZoneCreate = 41425;
+constexpr UINT kContextZonePresetFirst = 41820;
+constexpr UINT kContextZonePresetLast = 41822;
+constexpr UINT kContextZoneMaterialFollow = 41823;
+constexpr UINT kContextZoneMaterialLight = 41824;
+constexpr UINT kContextZoneMaterialDark = 41825;
+constexpr UINT kContextZoneMaterialSolid = 41826;
+constexpr UINT kContextZoneTitlePill = 41827;
+constexpr UINT kContextZoneTitlePlain = 41828;
+constexpr UINT kContextZoneTitleHidden = 41829;
+constexpr UINT kContextZoneRename = 41830;
+constexpr UINT kContextZoneLock = 41831;
+constexpr UINT kContextZoneDelete = 41832;
 constexpr UINT kContextCollectFirst = 41560;
 constexpr UINT kContextCollectLast  = 41590;
 // 分页圆点指示器右键菜单（收集区段与 Lua 组件菜单区段之间的空档）

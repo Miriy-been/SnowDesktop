@@ -262,6 +262,15 @@ void DesktopApp::OnMouseMoveAt(
     RecordShellHoverTrace(
         ShellHoverTraceEvent::MouseMoveBegin,
         tracePoint);
+    // A zone move/resize owns the captured pointer until release. Handle it
+    // before any icon, Dock or popup hit-testing so those surfaces cannot
+    // consume the same sample, but keep the hover trace paired.
+    if (UpdateZoneGesture(current))
+    {
+        RecordShellHoverTrace(
+            ShellHoverTraceEvent::MouseMoveEnd, tracePoint);
+        return;
+    }
     if (!handlingFloatingDockInput_ &&
         !handlingFloatingPopupInput_)
     {
@@ -287,6 +296,25 @@ void DesktopApp::OnMouseMoveAt(
         {
             collectHintHovered_ = hintHovered;
             InvalidatePageDotsIndicator();
+        }
+    }
+    // Zone hover only changes the resize affordance, so repaint just the
+    // affected zone rectangles instead of the whole desktop.
+    {
+        int part = 0;
+        const std::size_t zoneIndex = HitTestZone(current, part);
+        if (zoneIndex != zoneHoverIndex_)
+        {
+            auto invalidateZone = [&](std::size_t index) {
+                if (index >= zones_.size()) return;
+                RECT dirty = zones_[index].bounds;
+                if (IsRectEmptyRect(dirty)) return;
+                InflateRect(&dirty, 2, 2);
+                InvalidateRect(hwnd_, &dirty, FALSE);
+            };
+            invalidateZone(zoneHoverIndex_);
+            invalidateZone(zoneIndex);
+            zoneHoverIndex_ = zoneIndex;
         }
     }
     if (HandleLargeIconPointerMove(current)) return;

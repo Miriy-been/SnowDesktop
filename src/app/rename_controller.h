@@ -23,6 +23,7 @@ enum class RenameTargetKind
     Widget,
     FolderEntry,
     DockFolderEntry,
+    Zone,
 };
 
 /** Keeps rename targets mutually exclusive across every application surface. */
@@ -56,6 +57,12 @@ public:
     {
         Begin(RenameTargetKind::DockFolderEntry,
             entryIndex, InvalidIndex);
+    }
+
+    void BeginZone(std::size_t zoneIndex)
+    {
+        Begin(RenameTargetKind::Zone,
+            zoneIndex, InvalidIndex);
     }
 
     void SetQuickNavigationPresentation(bool value)
@@ -101,6 +108,10 @@ public:
     bool IsDockFolderEntry() const
     {
         return kind_ == RenameTargetKind::DockFolderEntry;
+    }
+    bool IsZone() const
+    {
+        return kind_ == RenameTargetKind::Zone;
     }
     bool IsQuickNavigationPresentation() const
     {

@@ -1,0 +1,132 @@
+/**
+ * @file zone_style_tokens.h
+ * @brief 分区的设计令牌（材质与标题尺寸）及其外部文件热重载。
+ *
+ * 目的：调分区观感时不需要重新编译。令牌集中在一个可编辑的 JSON 中，
+ * 程序在启动时读取一次，并在文件变化后重新读取并请求重绘。
+ *
+ * 边界：只有数值可热更。新增一种需要新绘制算法的材质仍然要改代码。
+ */
+
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <string>
+
+namespace snowdesktop::zone_style
+{
+
+/** 一种分区材质的完整视觉参数（全部为显示像素/0-1 比例）。 */
+struct MaterialToken
+{
+    /** 面板底色（RGB，0-1）。 */
+    float tintR = 0.92f;
+    float tintG = 0.94f;
+    float tintB = 0.96f;
+    /** 底色不透明度（0-1）；越接近 0 越透明。 */
+    float tintAlpha = 0.18f;
+    /** 面板纵向渐变的末端额外不透明度（0-1）。 */
+    float gradientEndAlpha = 0.0f;
+    /** 原生背景模糊半径（像素）。 */
+    float blurRadius = 28.0f;
+    /** 圆角（CU）。 */
+    float cornerRadius = 16.0f;
+    /** 描边不透明度（0-1）。 */
+    float borderAlpha = 0.18f;
+    /** 内顶部 1px 高光强度（0-1）。 */
+    float innerHighlight = 0.45f;
+    /** 外阴影不透明度（0-1）；0 表示不画阴影。 */
+    float shadowAlpha = 0.22f;
+    /** 外阴影模糊σ（像素）。 */
+    float shadowBlur = 18.0f;
+    /** 外阴影向下偏移（像素）。 */
+    float shadowOffsetY = 4.0f;
+    /** 是否请求原生亚克力噪点。 */
+    bool acrylicNoise = false;
+    /** 内容主题：0 深色文字，1 浅色文字。 */
+    int contentTheme = 0;
+};
+
+/** 标题胶囊的尺寸令牌。 */
+struct TitleToken
+{
+    /** 胶囊高度（CU）。 */
+    float height = 24.0f;
+    /** 左右内边距（CU）。 */
+    float paddingX = 9.0f;
+    /** 字号（CU）。 */
+    float fontSize = 13.0f;
+    /** 胶囊底色不透明度（0-1）。 */
+    float backgroundAlpha = 0.92f;
+    /** 胶囊圆角相对自身高度的比例（0-0.5）。 */
+    float cornerRatio = 0.5f;
+    /** 标题与面板上边缘的距离（CU）。 */
+    float offsetY = 6.0f;
+};
+
+/** 面板相对网格跨度矩形的内缩（CU）。 */
+inline constexpr float kPanelInsetCu = 3.0f;
+/** 右下手柄命中边长（CU）。 */
+inline constexpr float kResizeHandleCu = 24.0f;
+/** 上边缘抓取带高度（CU）。 */
+inline constexpr float kEdgeBandCu = 10.0f;
+
+/** 分区可用的材质数量（含 0 号“跟随全局”）。 */
+inline constexpr std::size_t kMaterialCount = 5;
+inline constexpr std::size_t kOverrideMaterialCount = kMaterialCount - 1;
+
+/**
+ * @brief 全部令牌。
+ *
+ * 索引 0 未使用（0 号材质表示跟随全局设置）；1..4 对应四种可覆盖材质。
+ */
+struct Tokens
+{
+    std::array<MaterialToken, kMaterialCount> materials{};
+    TitleToken title{};
+
+    Tokens();
+};
+
+/** @brief 返回当前生效的令牌（从未加载过时返回内置默认值）。 */
+const Tokens& Current();
+
+/** @brief 令牌文件路径；由宿主在启动时通过 ConfigurePath 注入。 */
+std::wstring GetTokensPath();
+
+/**
+ * @brief 注入令牌文件路径（宿主用数据目录拼出绝对路径）。
+ *
+ * 令牌模块本身不依赖 data_paths，这样它可以被单元测试直接链接。
+ */
+void ConfigurePath(const std::wstring& path);
+
+/**
+ * @brief 从磁盘读取令牌。
+ * @param path      令牌文件路径。
+ * @param out       解析结果；失败时保持原值不变。
+ * @param error     可选错误说明。
+ * @return 文件存在且解析成功返回 true。缺字段沿用内置默认值。
+ */
+bool Load(const std::wstring& path, Tokens& out, std::string* error = nullptr);
+
+/**
+ * @brief 加载并替换进程内令牌；失败时保留上一份可用令牌。
+ * @return 是否真的更新了令牌。
+ */
+bool Reload(const std::wstring& path, std::string* error = nullptr);
+
+/**
+ * @brief 首次使用时按默认路径加载一次。文件不存在则写入一份模板，
+ *        方便用户直接编辑。
+ */
+void EnsureLoaded();
+
+/** @brief 只在本进程内覆盖令牌（测试用，不访问磁盘）。 */
+void ReplaceForTest(const Tokens& tokens);
+
+/** @brief 生成带注释说明的默认令牌 JSON 文本。 */
+std::string DefaultJson();
+
+} // namespace snowdesktop::zone_style

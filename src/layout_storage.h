@@ -89,6 +89,20 @@ struct WidgetRecord
     std::vector<std::string> childWidgets;
 };
 
+struct ZoneRecord
+{
+    std::string id;
+    std::string page;
+    int column = 0;
+    int row = 0;
+    int width = 1;
+    int height = 1;
+    std::string title;
+    int material = 0;
+    int titleStyle = 0;
+    bool locked = false;
+};
+
 struct DockRecord
 {
     std::string type;
@@ -166,6 +180,13 @@ struct Document
     std::vector<PageRecord> pages;
     std::vector<ItemRecord> items;
     std::vector<WidgetRecord> widgets;
+    /**
+     * @brief 页内分区记录。
+     *
+     * 分区是纯视觉版面对象。字段全部可选解析：损坏或未知的分区只在加载
+     * 时被跳过，绝不把整份布局判为无效，避免一个版面装饰损坏用户桌面。
+     */
+    std::vector<ZoneRecord> zones;
     std::vector<DockRecord> dockEntries;
     std::vector<std::string> navTabOrder;
 };

@@ -26,9 +26,9 @@
 #include "drag_session.h"
 #include "drag_target_resolver.h"
 #include "owned_transient_drag_target.h"
-#include "settings_window.h"
 #include "settings_window_open_rules.h"
 #include "settings_controller.h"
+#include "../winui/widgets_page_operation_result.h"
 #include "large_icon_settings.h"
 #include "large_icon_assets.h"
 #include "large_icon_motion.h"
@@ -89,6 +89,7 @@ namespace snowdesktop::large_icon_renderer { struct CardResources; }
 #include "desktop_backdrop_compositor.h"
 #include "drag_drop_controller.h"
 #include "grid_geometry.h"
+#include "../zone_rules.h"
 #include "../layout_spacing_rules.h"
 #include "../item_visual_metrics.h"
 #include "ole_drag_drop_adapter.h"
@@ -199,6 +200,23 @@ struct AutoStartApplyResult
 };
 } // namespace snowdesktop
 
+/**
+ * @brief 设置窗口门面（定义于 settings_window.h，位于全局命名空间）。
+ *
+ * 桌面宿主只用 unique_ptr 持有它，因此这里前向声明即可。这样 app.h 不再
+ * 包含 settings_window.h → winui/settings_window_host.h → 整套 WinRT/XAML
+ * 控件头，避免每个宿主翻译单元被动编译 XAML 元数据（实测改一次 app.h
+ * 从 34 分钟降到分钟级）。析构函数依赖完整类型，已显式定义在
+ * app_lifecycle.cpp 的 `~DesktopApp()` 中。
+ */
+class SettingsWindow;
+
+namespace snowdesktop::winui
+{
+/** 设置页校验后交回宿主提交的布局文档（定义于 winui/backup_data_page_backend.h）。 */
+struct LayoutRestorePayload;
+}
+
 // Shared render helpers used by both the remaining inline render code and the
 // extracted rendering translation units. Keep their declarations independent
 // of DesktopApp so pure color conversion/brush-key logic stays reusable.
@@ -240,7 +258,7 @@ struct SteamWorkshopSubscriptionPollState {
         std::uint64_t queryId = 0;
         std::string expectedUnsubscribedPublishedFileId;
         std::vector<std::string> expectedRemovedPackageIds;
-        snowdesktop::winui::WidgetsPageBackendOptions::AsyncCompletion done;
+        snowdesktop::winui::WidgetsPageAsyncCompletion done;
     };
     std::atomic<bool> queryInFlight{ false };
     std::atomic<bool> refreshPending{ false };
@@ -2153,6 +2171,67 @@ private:
     void SetGridDimensions(int columns, int rows);
     /** @brief 捕获设置页使用的有序页面与网格快照。 */
     snowdesktop::PageLayoutSnapshot CapturePageLayoutSnapshot() const;
+    // ── 页内分区（纯视觉版面对象） ─────────────────────────
+    /** @brief 计算分区标题胶囊的客户区矩形（按标题样式与文本宽度）。 */
+    RECT GetZoneTitleRect(const DesktopZone& zone) const;
+    /** @brief 命中测试分区：返回分区索引与命中部位（1 标题/边框，2 右下手柄）。 */
+    std::size_t HitTestZone(POINT point, int& part) const;
+    /** @brief 在指定页面单元格新建分区并选中。 */
+    bool AddZoneAt(GridCell cell, GridSpan span = {});
+    /** @brief 删除指定分区并保存布局。 */
+    bool RemoveZone(size_t zoneIndex);
+    /** @brief 设置分区标题文本并保存布局。 */
+    bool SetZoneTitle(size_t zoneIndex, const std::wstring& title);
+    /** @brief 设置分区材质编号并保存布局。 */
+    bool SetZoneMaterial(size_t zoneIndex, int material);
+    /** @brief 设置分区标题样式并保存布局。 */
+    bool SetZoneTitleStyle(size_t zoneIndex, int titleStyle);
+    /** @brief 切换分区锁定状态并保存布局。 */
+    bool ToggleZoneLock(size_t zoneIndex);
+    /** @brief 仅在内存中重算分区矩形（不重建容器）。 */
+    void LayoutZones();
+    /** @brief 绘制所有分区面板与标题胶囊（在图标之下）。 */
+    void DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect);
+    /** @brief 解析分区材质得到面板外观覆盖；返回 false 表示跟随全局。 */
+    bool ResolveZoneAppearance(const DesktopZone& zone,
+        PersonalizationSettings& appearance) const;
+    /** @brief 生成新的分区 ID。 */
+    std::wstring GenerateZoneId() const;
+    /** @brief 分区标题使用的文字格式（按令牌字号缓存）。 */
+    IDWriteTextFormat* GetZoneTitleTextFormat() const;
+    /** @brief 从画刷缓存取实色画刷（分区绘制用）。 */
+    ID2D1SolidColorBrush* GetCachedBrush(
+        ID2D1DeviceContext* ctx, const D2D1_COLOR_F& color);
+    /** @brief 解析分区令牌路径并完成首次加载（宿主启动时调用）。 */
+    void InitializeZoneStyleTokens();
+    /** @brief 重新加载分区样式令牌并请求整屏重绘。 */
+    void ReloadZoneStyleTokens();
+    /** @brief 检测 zone-style.json 是否被修改（定时器调用）。 */
+    void PollZoneStyleTokens();
+    mutable std::unordered_map<int, ComPtr<IDWriteTextFormat>>
+        zoneTitleTextFormats_;
+    FILETIME zoneStyleLastWrite_{};
+    bool zoneStyleWatchInitialized_ = false;
+    /** @brief 处理分区拖动/缩放的指针移动，返回 true 表示已消费。 */
+    bool UpdateZoneGesture(POINT point);
+    /** @brief 提交或取消分区拖动/缩放，返回 true 表示已消费。 */
+    bool EndZoneGesture(bool commit);
+    /** @brief 在指定屏幕坐标显示分区右键菜单。 */
+    void ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex);
+    /** @brief 在指定屏幕坐标显示“新建分区”菜单（按当前页建）。 */
+    void ShowZoneCreateMenu(POINT screenPoint);
+    /** @brief 开始编辑分区标题（复用原生重命名编辑框）。 */
+    void BeginZoneRename(std::size_t zoneIndex);
+    // 分区手势状态（拖动标题/边框 = 移动，右下手柄 = 缩放）。
+    std::size_t zoneDragIndex_ = static_cast<std::size_t>(-1);
+    int zoneDragPart_ = 0;
+    POINT zoneDragStartPoint_{};
+    GridCell zoneDragStartCell_{};
+    GridSpan zoneDragStartSpan_{};
+    bool zoneDragActive_ = false;
+    bool zoneDragMoved_ = false;
+    /** @brief 当前指针所在分区索引（仅用于悬停缩放角重绘）。 */
+    std::size_t zoneHoverIndex_ = static_cast<std::size_t>(-1);
     /** @brief 分析按页面 ID 调整网格时会被重新安置的内容。 */
     snowdesktop::PageGridChangeImpact AnalyzePageGridChange(
         const std::wstring& pageId, int columns, int rows) const;
@@ -3567,6 +3646,8 @@ private:
     std::unordered_map<std::wstring, size_t> itemIndexByKeyCache_;
     std::vector<GridPage> gridPages_;
     std::vector<DesktopWidget> widgets_;
+    /** @brief 页内分区：贴在图标之下的纯视觉版面对象，按页面保存。 */
+    std::vector<DesktopZone> zones_;
     std::vector<DockEntry> dockEntries_;
     // Folder classification participates in Dock layout, hit-testing and
     // painting. Resolving a .lnk uses Shell COM and querying a system folder

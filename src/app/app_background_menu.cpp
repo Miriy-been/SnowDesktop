@@ -1818,8 +1818,13 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
     };
 
     AppendMenuW(menu, MF_STRING, kContextPageAdd, _LW("app.menu.add_page"));
+    AppendMenuW(menu, MF_STRING, kContextZoneCreate, _LW("zone.create"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextSettingsCommand, _LW("app.menu.settings"));
+
+    SetMenuItemIcon(menu, kContextZoneCreate,
+        snowdesktop::menu_fluent_glyphs::kCompactGrid,
+        MenuIconFont::FluentRegular);
 
     SetMenuItemIcon(menu, kContextRefreshCommand, L"");
     SetMenuItemIcon(menu, kContextPasteCommand, L"");
@@ -2210,6 +2215,7 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
                 snowdesktop::SettingsPage::Personalization));
             break;
         case kContextPageAdd: AddNewPage(); break;
+        case kContextZoneCreate: ShowZoneCreateMenu(screenPoint); break;
         default: break;
         }
     }

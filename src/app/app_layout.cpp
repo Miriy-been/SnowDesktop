@@ -96,6 +96,7 @@ void DesktopApp::LoadLayoutSlots()
     layoutRecords_.clear();
     widgets_.clear();
     dockEntries_.clear();
+    zones_.clear();
     savedPageIds_.clear();
     savedPageColumns_.clear();
     savedPageRows_.clear();
@@ -618,6 +619,29 @@ void DesktopApp::LoadLayoutSlots()
         }
     }
 
+    for (const auto& saved : document.zones)
+    {
+        DesktopZone zone;
+        zone.id = Utf8ToWide(saved.id);
+        zone.pageId = Utf8ToWide(saved.page);
+        if (zone.id.empty() || zone.pageId.empty() ||
+            zone.pageId == kDockPageId)
+            continue;
+        zone.title = Utf8ToWide(saved.title);
+        zone.gridCell.pageId = zone.pageId;
+        zone.gridCell.column = saved.column;
+        zone.gridCell.row = saved.row;
+        zone.gridSpan.columns = std::max(1, saved.width);
+        zone.gridSpan.rows = std::max(1, saved.height);
+        zone.material = snowdesktop::zone_rules::NormalizeMaterial(
+            saved.material);
+        zone.titleStyle = snowdesktop::zone_rules::NormalizeTitleStyle(
+            saved.titleStyle);
+        zone.locked = saved.locked;
+        RememberSavedPageId(zone.pageId);
+        zones_.push_back(std::move(zone));
+    }
+
     // Load Dock references. "ref" intentionally differs from desktop item
     // "key" in the serialized document.
     for (const auto& saved : document.dockEntries)
@@ -1081,6 +1105,23 @@ bool DesktopApp::SaveLayoutSlots()
         }
         file << "] }";
         file << (i + 1 == widgets_.size() ? "\n" : ",\n");
+    }
+    file << "  ],\n  \"zones\": [\n";
+    for (size_t i = 0; i < zones_.size(); ++i)
+    {
+        const DesktopZone& zone = zones_[i];
+        file << "    { \"id\": \"" << JsonEscapeUtf8(zone.id)
+             << "\", \"page\": \"" << JsonEscapeUtf8(zone.pageId)
+             << "\", \"x\": " << zone.gridCell.column
+             << ", \"y\": " << zone.gridCell.row
+             << ", \"w\": " << std::max(1, zone.gridSpan.columns)
+             << ", \"h\": " << std::max(1, zone.gridSpan.rows)
+             << ", \"title\": \"" << JsonEscapeUtf8(zone.title)
+             << "\", \"material\": " << zone.material
+             << ", \"titleStyle\": " << zone.titleStyle
+             << ", \"locked\": " << (zone.locked ? "true" : "false")
+             << " }";
+        file << (i + 1 == zones_.size() ? "\n" : ",\n");
     }
     file << "  ],\n  \"dockEntries\": [\n";
     for (size_t i = 0; i < dockEntries_.size(); ++i)

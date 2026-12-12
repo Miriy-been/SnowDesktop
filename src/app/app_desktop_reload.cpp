@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "../performance_capture.h"
 #include "../performance_trace.h"
 #include "../drag_input_rules.h"

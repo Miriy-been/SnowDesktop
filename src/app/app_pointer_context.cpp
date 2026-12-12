@@ -953,7 +953,17 @@ void DesktopApp::OnRightButtonUp(LPARAM lp)
     else if (IsPointOverPageDotsIndicator(pt))
         ShowPageDotsContextMenu(screenPt);
     else
-        ShowBackgroundContextMenu(screenPt);
+    {
+        // Zones sit below icons, so only the panel chrome (title pill or
+        // resize corner) claims the click. The interior falls through to the
+        // normal background menu, which is where "new zone" lives.
+        int zonePart = 0;
+        const std::size_t zoneIndex = HitTestZone(pt, zonePart);
+        if (zoneIndex < zones_.size() && zonePart != 0)
+            ShowZoneContextMenu(screenPt, zoneIndex);
+        else
+            ShowBackgroundContextMenu(screenPt);
+    }
 }
 
 /**

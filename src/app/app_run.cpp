@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "dock_taskbar_diagnostics.h"
 #include "../data_paths.h"
 #include "../deployment_context.h"
@@ -367,6 +368,9 @@ int DesktopApp::Run(HINSTANCE instance, int showCommand)
     LoadDockSettingsAndApply();
     LoadDockUsageStats();
     LoadLayoutSlots();
+    // Zone style tokens are data, not code: resolve the file and seed a
+    // template once so the look can be tuned without a rebuild.
+    InitializeZoneStyleTokens();
     if (settingsController_)
     {
         // dockEnabled is persisted in the layout document rather than the

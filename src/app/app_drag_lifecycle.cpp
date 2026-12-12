@@ -596,6 +596,7 @@ void DesktopApp::ClearDockPressedState()
 bool DesktopApp::HasCancelablePointerPressState() const
 {
     return mouseDown_ || mouseDownHit_ != nullptr ||
+        zoneDragActive_ ||
         dragSession_.IsActive() ||
         dockPressedEntry_ != static_cast<size_t>(-1) ||
         dockPressedFrequentItem_ != static_cast<size_t>(-1) ||
@@ -654,6 +655,22 @@ void DesktopApp::CancelPointerPressWithoutCaptureRelease()
     SetPageNavHotEdgeHover(0);
     navAutoFlipDir_ = 0;
     navAutoFlipTick_ = 0;
+    // A zone gesture keeps its committed cell/span on disk only when the
+    // caller reaches EndZoneGesture; capture loss means the drag was aborted,
+    // so put the zone back where it started instead of saving the aborted
+    // intermediate cell.
+    if (zoneDragActive_ && zoneDragIndex_ < zones_.size())
+    {
+        DesktopZone& zone = zones_[zoneDragIndex_];
+        zone.gridCell = zoneDragStartCell_;
+        zone.gridSpan = zoneDragStartSpan_;
+        zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+        zone.titleBounds = GetZoneTitleRect(zone);
+    }
+    zoneDragActive_ = false;
+    zoneDragMoved_ = false;
+    zoneDragIndex_ = static_cast<std::size_t>(-1);
+    zoneDragPart_ = 0;
     ResetDockHandoffDwell();
     ResetCompactCollectionHandoffDwell();
     CancelCollectionPopupDwell();

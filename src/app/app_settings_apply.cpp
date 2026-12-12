@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "../atomic_file.h"
 #include "../auto_start_manager.h"
 #include "../deployment_context.h"

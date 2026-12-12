@@ -98,6 +98,29 @@ struct GridPage
 };
 
 /**
+ * @brief 页内分区
+ * @details 分区是贴在桌面图标之下的页面级版面对象：只提供半透明面板与
+ *          标题胶囊，不占用图标槽位、不接收拖放载荷。位置和尺寸以网格
+ *          单元格为单位，随页面网格、DPI 与显示器变化一起重算。
+ */
+struct DesktopZone
+{
+    std::wstring id;
+    std::wstring pageId;
+    std::wstring title;
+    GridCell gridCell;
+    GridSpan gridSpan;
+    /// 0 跟随全局个性化，1 浅色磨砂，2 深色磨砂，3 纯色。
+    int material = 0;
+    /// 0 胶囊标题，1 纯文字，2 无标题。
+    int titleStyle = 0;
+    bool locked = false;
+    /// 运行期缓存：由 LayoutItems 按页面网格重算，不持久化。
+    RECT bounds{};
+    RECT titleBounds{};
+};
+
+/**
  * @brief 待处理的网格移动
  * @details 记录网格项待执行的目标单元格移动操作
  */

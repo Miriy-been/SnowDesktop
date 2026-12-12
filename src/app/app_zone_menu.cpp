@@ -1,0 +1,335 @@
+#include "app.h"
+#include "grid_geometry.h"
+#include "../utils.h"
+
+#include <cstdlib>
+
+// Zone pointer gestures, context menu and rename entry points.
+
+namespace
+{
+/** @brief 拖动开始前的最小位移（物理像素），避免抖动触发吸附位移。 */
+constexpr int kZoneDragThreshold = 4;
+}
+
+bool DesktopApp::UpdateZoneGesture(POINT point)
+{
+    if (!zoneDragActive_) return false;
+    const int dx = point.x - zoneDragStartPoint_.x;
+    const int dy = point.y - zoneDragStartPoint_.y;
+    if (!zoneDragMoved_ &&
+        std::abs(dx) < kZoneDragThreshold &&
+        std::abs(dy) < kZoneDragThreshold)
+    {
+        return true;
+    }
+    zoneDragMoved_ = true;
+
+    const GridPage* page = FindGridPage(gridPages_, zoneDragStartCell_.pageId);
+    if (!page) return true;
+
+    // Convert the pixel delta into whole cells so the panel moves in the same
+    // rhythm as icons. cellWidth/cellHeight already include the configured
+    // spacing, so this never drifts against the grid.
+    const int pitchX = std::max(1, page->cellWidth);
+    const int pitchY = std::max(1, page->cellHeight);
+    const int deltaColumns = dx >= 0 ? dx / pitchX : -((-dx + pitchX - 1) / pitchX);
+    const int deltaRows = dy >= 0 ? dy / pitchY : -((-dy + pitchY - 1) / pitchY);
+
+    if (zoneDragIndex_ >= zones_.size()) return true;
+    DesktopZone& zone = zones_[zoneDragIndex_];
+    if (zoneDragPart_ == 2)
+    {
+        zone.gridCell = zoneDragStartCell_;
+        zone.gridSpan = zoneDragStartSpan_;
+        snowdesktop::zone_rules::ResizeFromBottomRight(
+            zone.gridCell.column, zone.gridCell.row,
+            zone.gridSpan.columns, zone.gridSpan.rows,
+            deltaColumns, deltaRows, page->columns, page->rows);
+    }
+    else
+    {
+        zone.gridSpan = zoneDragStartSpan_;
+        zone.gridCell = zoneDragStartCell_;
+        snowdesktop::zone_rules::MoveBy(
+            zone.gridCell.column, zone.gridCell.row,
+            deltaColumns, deltaRows,
+            zone.gridSpan.columns, zone.gridSpan.rows,
+            page->columns, page->rows);
+    }
+    zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+    zone.titleBounds = GetZoneTitleRect(zone);
+    InvalidateDragStaticScene();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+bool DesktopApp::EndZoneGesture(bool commit)
+{
+    if (!zoneDragActive_) return false;
+    const std::size_t zoneIndex = zoneDragIndex_;
+    const bool moved = zoneDragMoved_;
+    zoneDragActive_ = false;
+    zoneDragMoved_ = false;
+    zoneDragIndex_ = static_cast<std::size_t>(-1);
+    zoneDragPart_ = 0;
+    // The press set mouseDown_ before this gesture took ownership; the normal
+    // release path never runs because this call consumes the message.
+    mouseDown_ = false;
+    mouseDownHit_ = nullptr;
+    mouseDownWidgetIndex_ = static_cast<std::size_t>(-1);
+    if (GetCapture() == hwnd_) ReleaseCapture();
+    if (moved && commit)
+        SaveLayoutSlots();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    return zoneIndex < zones_.size();
+}
+
+void DesktopApp::BeginZoneRename(std::size_t zoneIndex)
+{
+    if (renameEdit_ != nullptr || zoneIndex >= zones_.size()) return;
+    const DesktopZone& zone = zones_[zoneIndex];
+    if (IsRectEmptyRect(zone.bounds)) return;
+
+    RECT rect = zone.titleStyle == 2
+        ? MakeRect(zone.bounds.left, zone.bounds.top,
+              zone.bounds.left + 180, zone.bounds.top + 28)
+        : zone.titleBounds;
+    if (IsRectEmptyRect(rect))
+    {
+        rect = MakeRect(zone.bounds.left, zone.bounds.top,
+            zone.bounds.left + 180, zone.bounds.top + 28);
+    }
+    const GridPage* page = FindGridPage(gridPages_, zone.pageId);
+    const float scale = page ? GetGridPageCuScale(*page) : 1.0f;
+    rect.bottom = rect.top + std::max(
+        18, static_cast<int>(std::lround(28.0f * scale)));
+    rect.right = std::max(rect.right,
+        rect.left + std::max(90, static_cast<int>(std::lround(160.0f * scale))));
+
+    RECT screenRect = rect;
+    MapWindowPoints(hwnd_, nullptr,
+        reinterpret_cast<POINT*>(&screenRect), 2);
+
+    renameCommitPending_ = false;
+    renameController_.BeginZone(zoneIndex);
+    renameEdit_ = CreateWindowExW(
+        WS_EX_CLIENTEDGE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+        L"EDIT", zone.title.c_str(),
+        snowdesktop::rename_edit_layout::EditStyle(),
+        screenRect.left, screenRect.top,
+        screenRect.right - screenRect.left,
+        screenRect.bottom - screenRect.top,
+        hwnd_, nullptr, instance_, nullptr);
+    if (!renameEdit_)
+    {
+        renameController_.Reset();
+        return;
+    }
+    if (renameFont_) DeleteObject(renameFont_);
+    renameFont_ = CreateFontW(
+        -std::max(1, static_cast<int>(std::lround(
+            ScaleWidgetFontCu(listItemFontSizeCu_, scale)))),
+        0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    SendMessageW(renameEdit_, WM_SETFONT,
+        reinterpret_cast<WPARAM>(renameFont_ ? renameFont_
+            : GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+    const int margin = std::max(1,
+        static_cast<int>(std::lround(6.0f * scale)));
+    SendMessageW(renameEdit_, EM_SETMARGINS,
+        EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(margin, margin));
+    SetWindowSubclass(renameEdit_, &DesktopApp::RenameEditSubclassProc, 1,
+        reinterpret_cast<DWORD_PTR>(this));
+    renameEditLayout_.Begin(renameEdit_,
+        snowdesktop::rename_edit_layout::HeightAnchor::Top);
+    SetWindowPos(renameEdit_, HWND_TOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SendMessageW(renameEdit_, EM_SETSEL, 0,
+        static_cast<LPARAM>(zone.title.size()));
+    SetFocus(renameEdit_);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void DesktopApp::ShowZoneCreateMenu(POINT screenPoint)
+{
+    POINT clientPoint = screenPoint;
+    ScreenToClient(hwnd_, &clientPoint);
+    const GridPage* page = GridPageFromPoint(clientPoint);
+    if (!page) return;
+
+    PrepareMenuIconsForPoint(screenPoint);
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+
+    // Layout presets: three common arrangements that fill a page without
+    // requiring the user to draw anything.
+    struct Preset
+    {
+        const char* labelKey;
+        int spanColumns;
+        int spanRows;
+        int offsetColumns;
+        int offsetRows;
+    };
+    const UINT kPresetFirst = kContextZonePresetFirst;
+    const Preset presets[] = {
+        { "zone.preset.apps", 4, 4, 0, 0 },
+        { "zone.preset.work", 3, 3, 4, 0 },
+        { "zone.preset.doing", 3, 3, 4, 3 },
+    };
+    UINT command = kPresetFirst;
+    for (const auto& preset : presets)
+    {
+        AppendMenuW(menu, MF_STRING, command, _LW(preset.labelKey));
+        ++command;
+    }
+    SetMenuItemIcon(menu, kContextZoneCreate,
+        L"\uF122", MenuIconFont::FluentRegular);
+
+    SetForegroundWindow(hwnd_);
+    const UINT chosen = ShowModernMenu(menu, screenPoint, hwnd_);
+    DestroyMenu(menu);
+    ClearMenuIcons();
+    RestoreDesktopWindowLayer();
+    RestoreInteractionInputFocus();
+
+    if (chosen >= kPresetFirst && chosen < kPresetFirst + 3)
+    {
+        const Preset& preset = presets[chosen - kPresetFirst];
+        GridCell cell;
+        cell.pageId = page->id;
+        cell.column = preset.offsetColumns;
+        cell.row = preset.offsetRows;
+        GridSpan span;
+        span.columns = preset.spanColumns;
+        span.rows = preset.spanRows;
+        AddZoneAt(cell, span);
+    }
+    else if (chosen == kContextZoneCreate)
+    {
+        GridCell cell = CellFromPoint(clientPoint);
+        AddZoneAt(cell, {});
+    }
+}
+
+void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
+{
+    if (zoneIndex >= zones_.size()) return;
+    DesktopZone& zone = zones_[zoneIndex];
+
+    PrepareMenuIconsForPoint(screenPoint);
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    HMENU materialMenu = CreatePopupMenu();
+    HMENU titleStyleMenu = CreatePopupMenu();
+    if (materialMenu)
+    {
+        const struct
+        {
+            UINT command;
+            const char* labelKey;
+        } materials[] = {
+            { kContextZoneMaterialFollow, "zone.material.follow" },
+            { kContextZoneMaterialLight, "zone.material.light" },
+            { kContextZoneMaterialDark, "zone.material.dark" },
+            { kContextZoneMaterialSolid, "zone.material.solid" },
+        };
+        for (const auto& material : materials)
+        {
+            UINT flags = MF_STRING;
+            if (zone.material ==
+                static_cast<int>(material.command - kContextZoneMaterialFollow))
+                flags |= MF_CHECKED;
+            AppendMenuW(materialMenu, flags, material.command,
+                _LW(material.labelKey));
+        }
+        AppendMenuW(menu, MF_POPUP,
+            reinterpret_cast<UINT_PTR>(materialMenu), _LW("zone.material"));
+    }
+    if (titleStyleMenu)
+    {
+        const struct
+        {
+            UINT command;
+            const char* labelKey;
+        } styles[] = {
+            { kContextZoneTitlePill, "zone.title_style.pill" },
+            { kContextZoneTitlePlain, "zone.title_style.plain" },
+            { kContextZoneTitleHidden, "zone.title_style.hidden" },
+        };
+        for (const auto& style : styles)
+        {
+            UINT flags = MF_STRING;
+            if (zone.titleStyle ==
+                static_cast<int>(style.command - kContextZoneTitlePill))
+                flags |= MF_CHECKED;
+            AppendMenuW(titleStyleMenu, flags, style.command,
+                _LW(style.labelKey));
+        }
+        AppendMenuW(menu, MF_POPUP,
+            reinterpret_cast<UINT_PTR>(titleStyleMenu),
+            _LW("zone.title_style"));
+    }
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kContextZoneRename, _LW("zone.rename"));
+    AppendMenuW(menu, zone.locked ? MF_STRING : MF_STRING,
+        kContextZoneLock, zone.locked
+            ? _LW("zone.unlock") : _LW("zone.lock"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kContextZoneDelete, _LW("zone.delete"));
+
+    if (materialMenu)
+        SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(materialMenu),
+            L"\uF031", MenuIconFont::FluentRegular);
+    if (titleStyleMenu)
+        SetMenuItemIcon(menu, reinterpret_cast<UINT_PTR>(titleStyleMenu),
+            L"\uF3A5", MenuIconFont::FluentRegular);
+    SetMenuItemIcon(menu, kContextZoneRename, L"\U000F0A39",
+        MenuIconFont::FluentRegular);
+    SetMenuItemIcon(menu, kContextZoneLock, L"\uF601",
+        MenuIconFont::FluentRegular);
+    SetMenuItemIcon(menu, kContextZoneDelete, L"\uF34C",
+        MenuIconFont::FluentRegular);
+
+    SetForegroundWindow(hwnd_);
+    const UINT command = ShowModernMenu(menu, screenPoint, hwnd_);
+    DestroyMenu(menu);
+    ClearMenuIcons();
+    RestoreDesktopWindowLayer();
+
+    if (zoneIndex >= zones_.size())
+    {
+        RestoreInteractionInputFocus();
+        return;
+    }
+    switch (command)
+    {
+    case kContextZoneRename:
+        BeginZoneRename(zoneIndex);
+        return;
+    case kContextZoneLock:
+        ToggleZoneLock(zoneIndex);
+        break;
+    case kContextZoneDelete:
+        RemoveZone(zoneIndex);
+        break;
+    case kContextZoneMaterialFollow:
+    case kContextZoneMaterialLight:
+    case kContextZoneMaterialDark:
+    case kContextZoneMaterialSolid:
+        SetZoneMaterial(zoneIndex,
+            static_cast<int>(command - kContextZoneMaterialFollow));
+        break;
+    case kContextZoneTitlePill:
+    case kContextZoneTitlePlain:
+    case kContextZoneTitleHidden:
+        SetZoneTitleStyle(zoneIndex,
+            static_cast<int>(command - kContextZoneTitlePill));
+        break;
+    default:
+        break;
+    }
+    RestoreInteractionInputFocus();
+}

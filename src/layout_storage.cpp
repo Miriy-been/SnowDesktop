@@ -509,6 +509,46 @@ bool DecodeDockEntries(const JsonValue& root, Document& document,
     return true;
 }
 
+bool DecodeZones(const JsonValue& root, Document& document,
+    std::string* error)
+{
+    const JsonValue* zones = nullptr;
+    if (!ReadObjectArray(root, "zones", zones, error)) return false;
+    if (!zones) return true;
+    document.zones.reserve(zones->array.size());
+    for (size_t index = 0; index < zones->array.size(); ++index)
+    {
+        const JsonValue& object = zones->array[index];
+        const std::string path = "zones[" + std::to_string(index) + "]";
+        ZoneRecord record;
+        // 分区只是版面装饰：单条记录损坏时跳过该条并保留整份布局，
+        // 与 items/widgets 的严格失败语义不同，避免装饰数据拖垮桌面。
+        if (!ReadRequiredString(object, "id", path + ".id",
+                record.id, nullptr) ||
+            !ReadRequiredString(object, "page", path + ".page",
+                record.page, nullptr) ||
+            !ReadInteger(object, "x", path + ".x", record.column, nullptr) ||
+            !ReadInteger(object, "y", path + ".y", record.row, nullptr) ||
+            !ReadInteger(object, "w", path + ".w", record.width, nullptr) ||
+            !ReadInteger(object, "h", path + ".h", record.height, nullptr) ||
+            !ReadString(object, "title", path + ".title",
+                record.title, nullptr) ||
+            !ReadInteger(object, "material", path + ".material",
+                record.material, nullptr) ||
+            !ReadInteger(object, "titleStyle", path + ".titleStyle",
+                record.titleStyle, nullptr) ||
+            !ReadBoolean(object, "locked", path + ".locked",
+                record.locked, nullptr))
+        {
+            continue;
+        }
+        if (record.id.empty() || record.page.empty())
+            continue;
+        document.zones.push_back(std::move(record));
+    }
+    return true;
+}
+
 bool DecodeDocument(const JsonValue& root, Document& document,
     std::string* error)
 {
@@ -652,6 +692,7 @@ bool DecodeDocument(const JsonValue& root, Document& document,
         !DecodePages(root, decoded, error) ||
         !DecodeItems(root, decoded, error) ||
         !DecodeWidgets(root, decoded, error) ||
+        !DecodeZones(root, decoded, error) ||
         !DecodeDockEntries(root, decoded, error) ||
         !ReadStringArray(root, "navTabOrder", "navTabOrder",
             decoded.navTabOrder, error))

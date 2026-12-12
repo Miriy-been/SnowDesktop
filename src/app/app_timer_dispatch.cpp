@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../settings_window.h"
 #include "dock_taskbar_diagnostics.h"
 #include "../drag_input_rules.h"
 #include "../ole_drag_rules.h"
@@ -474,6 +475,9 @@ void DesktopApp::OnTimer(WPARAM timerId)
     }
     else if (timerId == kWidgetRefreshTimerId)
     {
+        // The 1 s refresh tick is also the cheapest place to notice an edited
+        // zone style file: stat one path, reload only when its stamp changes.
+        PollZoneStyleTokens();
         // This periodic sample may restore hover after a missed mouse message,
         // but its reconcile mode still enforces the foreground-settle delay in
         // case the free-running timer lands inside the WindowFromPoint race.

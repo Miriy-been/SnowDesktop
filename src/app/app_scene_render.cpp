@@ -43,6 +43,11 @@ void DesktopApp::DrawStaticBackground(
     if (popupOccludesPointer)
         lastMousePoint_ = { LONG_MIN, LONG_MIN };
 
+    // Page zones form the bottom-most content layer: they must be painted
+    // before any icon so they never obscure one, and after the static
+    // wallpaper.
+    DrawZones(ctx, updateRect);
+
     // Desktop icons
     const bool mouseOverWidget = IsPointOverWidgetChrome(lastMousePoint_);
     {
