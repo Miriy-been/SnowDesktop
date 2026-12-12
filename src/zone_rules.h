@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 /**
@@ -100,6 +102,125 @@ constexpr bool ContainsCell(int zoneColumn, int zoneRow, int zoneSpanColumns,
 {
     return column >= zoneColumn && column < zoneColumn + zoneSpanColumns &&
         row >= zoneRow && row < zoneRow + zoneSpanRows;
+}
+
+/**
+ * @brief 判断一个区域是否完全落在分区矩形之内（归属判定）。
+ *
+ * 只有整体被分区覆盖的物品才归属该分区；跨在分区边缘上的物品不算，
+ * 这样拖动它离开或部分离开分区时会自然脱离归属，不需要额外的解绑动作。
+ */
+constexpr bool AreaFitsZone(int zoneColumn, int zoneRow, int zoneSpanColumns,
+    int zoneSpanRows, int column, int row, int spanColumns,
+    int spanRows) noexcept
+{
+    if (zoneSpanColumns < 1 || zoneSpanRows < 1) return false;
+    if (spanColumns < 1 || spanRows < 1) return false;
+    return column >= zoneColumn && row >= zoneRow &&
+        column + spanColumns <= zoneColumn + zoneSpanColumns &&
+        row + spanRows <= zoneRow + zoneSpanRows;
+}
+
+/**
+ * @brief 把分区内格子的线性索引换算为相对行列。
+ *
+ * 索引顺序与桌面槽位一致：列优先（先铺满一列再进下一列），
+ * 因此分区内的排列顺序与图标在页面上的读取顺序一致。
+ */
+constexpr void ZoneLocalCell(int index, int zoneSpanRows, int& localColumn,
+    int& localRow) noexcept
+{
+    const int rows = zoneSpanRows > 0 ? zoneSpanRows : 1;
+    const int clamped = index > 0 ? index : 0;
+    localColumn = clamped / rows;
+    localRow = clamped % rows;
+}
+
+/**
+ * @brief 把一个相对行列换算为分区内的线性索引（列优先）。
+ */
+constexpr int ZoneLocalIndex(int localColumn, int localRow,
+    int zoneSpanRows) noexcept
+{
+    const int rows = zoneSpanRows > 0 ? zoneSpanRows : 1;
+    return localColumn * rows + localRow;
+}
+
+/**
+ * @brief 把物品按顺序紧凑地压进分区左上角。
+ *
+ * 用于「整理分区内图标」：物品保持原有读取顺序，逐个寻找分区内第一个
+ * 不与已放置物品或阻塞格冲突的位置；遇到放不下的物品即停止，后续物品
+ * 保持原位不动（不把放不下的物品悄悄挤到分区外）。
+ *
+ * @param zoneSpanColumns  分区列数。
+ * @param zoneSpanRows     分区行数。
+ * @param blocked          可选的阻塞表，长度 zoneSpanColumns*zoneSpanRows，
+ *                         列优先索引，非 0 表示该格已被组件等占用。可为空。
+ * @param itemSpanColumns  各物品的列跨度。
+ * @param itemSpanRows     各物品的行跨度。
+ * @param itemCount        物品数量。
+ * @param outColumns       输出的分区内相对列。
+ * @param outRows          输出的分区内相对行。
+ * @return 成功放置的物品数量；这些结果写入 outColumns/outRows 的前 N 项。
+ */
+inline std::size_t CompactIntoZone(int zoneSpanColumns, int zoneSpanRows,
+    const std::uint8_t* blocked, const int* itemSpanColumns,
+    const int* itemSpanRows, std::size_t itemCount, int* outColumns,
+    int* outRows) noexcept
+{
+    const int columns = std::max(1, zoneSpanColumns);
+    const int rows = std::max(1, zoneSpanRows);
+    if (itemCount == 0 || itemSpanColumns == nullptr ||
+        itemSpanRows == nullptr || outColumns == nullptr || outRows == nullptr)
+        return 0;
+
+    std::size_t placed = 0;
+    for (std::size_t i = 0; i < itemCount; ++i)
+    {
+        const int width = std::clamp(itemSpanColumns[i], 1, columns);
+        const int height = std::clamp(itemSpanRows[i], 1, rows);
+        bool found = false;
+        for (int column = 0; column + width <= columns && !found; ++column)
+        {
+            for (int row = 0; row + height <= rows && !found; ++row)
+            {
+                bool usable = true;
+                for (int c = column; c < column + width && usable; ++c)
+                {
+                    for (int r = row; r < row + height && usable; ++r)
+                    {
+                        if (blocked != nullptr &&
+                            blocked[ZoneLocalIndex(c, r, rows)] != 0)
+                            usable = false;
+                    }
+                }
+                for (std::size_t j = 0; j < placed && usable; ++j)
+                {
+                    const int otherWidth =
+                        std::clamp(itemSpanColumns[j], 1, columns);
+                    const int otherHeight =
+                        std::clamp(itemSpanRows[j], 1, rows);
+                    const bool overlap =
+                        column < outColumns[j] + otherWidth &&
+                        outColumns[j] < column + width &&
+                        row < outRows[j] + otherHeight &&
+                        outRows[j] < row + height;
+                    if (overlap) usable = false;
+                }
+                if (usable)
+                {
+                    outColumns[placed] = column;
+                    outRows[placed] = row;
+                    ++placed;
+                    found = true;
+                }
+            }
+        }
+        // 放不下的物品到此为止，保持原位，避免把剩余物品排到分区外。
+        if (!found) break;
+    }
+    return placed;
 }
 
 /** @brief 判断某页的分区是否应按当前页显示：页面 ID 必须一致且非空。 */

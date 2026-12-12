@@ -1628,5 +1628,6 @@
   "zone.rename": "重命名分区",
   "zone.lock": "锁定分区",
   "zone.unlock": "解除锁定分区",
-  "zone.delete": "删除分区"
+  "zone.delete": "删除分区",
+  "zone.compact": "整理分区内图标"
 }

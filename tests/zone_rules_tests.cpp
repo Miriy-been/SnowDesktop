@@ -114,6 +114,139 @@ int main()
     Expect(!BelongsToPage(L"page-1", L"page-2"), "different page id does not belong");
     Expect(!BelongsToPage(L"", L""), "empty page id never belongs");
 
+    // 归属判定要求物品整体落在分区内，跨边缘不算。
+    Expect(AreaFitsZone(2, 3, 4, 2, 2, 3, 1, 1),
+        "item at zone origin fits");
+    Expect(AreaFitsZone(2, 3, 4, 2, 4, 4, 2, 1),
+        "item flush with zone bottom-right fits");
+    Expect(!AreaFitsZone(2, 3, 4, 2, 5, 3, 2, 1),
+        "item overflowing right edge does not fit");
+    Expect(!AreaFitsZone(2, 3, 4, 2, 2, 4, 1, 2),
+        "item overflowing bottom edge does not fit");
+    Expect(!AreaFitsZone(2, 3, 4, 2, 1, 3, 1, 1),
+        "item left of zone does not fit");
+    Expect(!AreaFitsZone(2, 3, 0, 2, 2, 3, 1, 1),
+        "zero-width zone never fits");
+
+    // 分区内局部索引是列优先，与槽位读取顺序一致。
+    {
+        int column = -1;
+        int row = -1;
+        ZoneLocalCell(0, 4, column, row);
+        Expect(column == 0 && row == 0, "local index 0 maps to origin");
+        ZoneLocalCell(4, 4, column, row);
+        Expect(column == 1 && row == 0,
+            "local index wraps to the next column");
+        ZoneLocalCell(7, 4, column, row);
+        Expect(column == 1 && row == 3, "local index fills a column first");
+        Expect(ZoneLocalIndex(1, 3, 4) == 7, "local index round-trips");
+        ZoneLocalCell(0, 0, column, row);
+        Expect(column == 0 && row == 0, "degenerate rows degrade to one");
+    }
+
+    // 紧凑排列把物品压进分区左上角。
+    {
+        const int widths[3] = { 1, 1, 1 };
+        const int heights[3] = { 1, 1, 1 };
+        int outColumns[3] = { -1, -1, -1 };
+        int outRows[3] = { -1, -1, -1 };
+        const std::size_t placed = CompactIntoZone(
+            3, 2, nullptr, widths, heights, 3, outColumns, outRows);
+        Expect(placed == 3, "compact places every item that fits");
+        Expect(outColumns[0] == 0 && outRows[0] == 0,
+            "compact starts at zone origin");
+        Expect(outColumns[1] == 0 && outRows[1] == 1,
+            "compact fills a column before the next one");
+        Expect(outColumns[2] == 1 && outRows[2] == 0,
+            "compact wraps to the next column");
+    }
+
+    // 放不下的物品停止排列，不把后续物品挤出分区。
+    {
+        const int widths[4] = { 1, 1, 1, 1 };
+        const int heights[4] = { 2, 2, 2, 2 };
+        int outColumns[4] = { -1, -1, -1, -1 };
+        int outRows[4] = { -1, -1, -1, -1 };
+        const std::size_t placed = CompactIntoZone(
+            2, 2, nullptr, widths, heights, 4, outColumns, outRows);
+        Expect(placed == 2, "compact stops when the zone is full");
+        Expect(outColumns[1] == 1 && outRows[1] == 0,
+            "compact places the second item beside the first");
+    }
+
+    // 阻塞格（例如组件占用的格子）必须被跳过。
+    {
+        const int widths[2] = { 1, 1 };
+        const int heights[2] = { 1, 1 };
+        // 列优先索引：column 0 的 row 0/1/2，column 1 的 row 0/1/2。
+        const std::uint8_t blocked[6] = { 1, 1, 0, 0, 0, 0 };
+        int outColumns[2] = { -1, -1 };
+        int outRows[2] = { -1, -1 };
+        const std::size_t placed = CompactIntoZone(
+            2, 3, blocked, widths, heights, 2, outColumns, outRows);
+        Expect(placed == 2, "compact places around blocked cells");
+        Expect(outColumns[0] == 0 && outRows[0] == 2,
+            "compact skips the blocked top cells");
+        Expect(outColumns[1] == 1 && outRows[1] == 0,
+            "compact takes the next free column");
+    }
+
+    // 空输入不崩溃且返回 0。
+    {
+        int outColumns[1] = { -1 };
+        int outRows[1] = { -1 };
+        const int width = 1;
+        const int height = 1;
+        Expect(CompactIntoZone(2, 2, nullptr, &width, &height, 0,
+                   outColumns, outRows) == 0,
+            "compact with no items places nothing");
+        Expect(CompactIntoZone(2, 2, nullptr, nullptr, &height, 1,
+                   outColumns, outRows) == 0,
+            "compact tolerates missing span arrays");
+    }
+
+    // 排列结果两两不重叠，这是「整理」不能破坏的不变量。
+    {
+        const int widths[5] = { 1, 2, 1, 1, 2 };
+        const int heights[5] = { 1, 1, 2, 1, 1 };
+        int outColumns[5] = { 0 };
+        int outRows[5] = { 0 };
+        const std::uint8_t blocked[16] = {
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        const std::size_t placed = CompactIntoZone(
+            4, 4, blocked, widths, heights, 5, outColumns, outRows);
+        bool overlap = false;
+        for (std::size_t i = 0; i < placed && !overlap; ++i)
+            for (std::size_t j = i + 1; j < placed && !overlap; ++j)
+            {
+                const bool hit =
+                    outColumns[i] < outColumns[j] + widths[j] &&
+                    outColumns[j] < outColumns[i] + widths[i] &&
+                    outRows[i] < outRows[j] + heights[j] &&
+                    outRows[j] < outRows[i] + heights[i];
+                if (hit) overlap = true;
+            }
+        Expect(!overlap, "compact never overlaps placed items");
+        Expect(placed >= 1, "compact places at least one item");
+    }
+
+    // 已放置的格子不得与阻塞格重叠。
+    {
+        const int widths[3] = { 1, 1, 1 };
+        const int heights[3] = { 1, 1, 1 };
+        const std::uint8_t blocked[8] = { 1, 0, 0, 1, 0, 0, 0, 0 };
+        int outColumns[3] = { -1, -1, -1 };
+        int outRows[3] = { -1, -1, -1 };
+        const std::size_t placed = CompactIntoZone(
+            2, 4, blocked, widths, heights, 3, outColumns, outRows);
+        bool hitBlocked = false;
+        for (std::size_t i = 0; i < placed; ++i)
+            if (blocked[ZoneLocalIndex(outColumns[i], outRows[i], 4)] != 0)
+                hitBlocked = true;
+        Expect(!hitBlocked, "compact never places onto a blocked cell");
+        Expect(placed == 3, "compact fills the free cells");
+    }
+
     if (failures != 0)
     {
         std::cerr << failures << " zone rule check(s) failed\n";

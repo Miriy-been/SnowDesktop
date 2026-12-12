@@ -220,6 +220,9 @@ struct DesktopItem
     int slot = 0;
     GridCell gridCell;
     GridSpan gridSpan;
+    // 所属分区 id。每次布局都按几何关系重新推导，不写入布局文件：
+    // 图标整体落在哪个分区的矩形内就归属哪个分区，拖出后自动脱离。
+    std::wstring zoneId;
     std::optional<snowdesktop::LargeIconConfig> largeIcon;
     bool selected = false;
     bool shortcutArrow = false;
@@ -248,6 +251,7 @@ struct DesktopItem
           slot(other.slot),
           gridCell(std::move(other.gridCell)),
           gridSpan(other.gridSpan),
+          zoneId(std::move(other.zoneId)),
           largeIcon(std::move(other.largeIcon)),
           selected(other.selected),
           shortcutArrow(other.shortcutArrow),
@@ -286,6 +290,7 @@ struct DesktopItem
             slot = other.slot;
             gridCell = std::move(other.gridCell);
             gridSpan = other.gridSpan;
+            zoneId = std::move(other.zoneId);
             largeIcon = std::move(other.largeIcon);
             selected = other.selected;
             shortcutArrow = other.shortcutArrow;

@@ -1,6 +1,7 @@
 #include "app.h"
 #include "grid_geometry.h"
 #include "../utils.h"
+#include "../menu_fluent_glyphs.h"
 
 #include <cstdlib>
 
@@ -277,6 +278,16 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     AppendMenuW(menu, zone.locked ? MF_STRING : MF_STRING,
         kContextZoneLock, zone.locked
             ? _LW("zone.unlock") : _LW("zone.lock"));
+    // Only offer the arrangement command when the zone actually owns icons;
+    // an empty zone has nothing to compact and a disabled-looking entry would
+    // just be noise.
+    const bool hasMembers = std::any_of(items_.begin(), items_.end(),
+        [&](const DesktopItem& item) { return item.zoneId == zone.id; });
+    if (hasMembers)
+    {
+        AppendMenuW(menu, MF_STRING, kContextZoneCompact,
+            _LW("zone.compact"));
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextZoneDelete, _LW("zone.delete"));
 
@@ -288,6 +299,12 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
             L"\uF3A5", MenuIconFont::FluentRegular);
     SetMenuItemIcon(menu, kContextZoneRename, L"\U000F0A39",
         MenuIconFont::FluentRegular);
+    if (hasMembers)
+    {
+        SetMenuItemIcon(menu, kContextZoneCompact,
+            snowdesktop::menu_fluent_glyphs::kSort,
+            MenuIconFont::FluentRegular);
+    }
     SetMenuItemIcon(menu, kContextZoneLock, L"\uF601",
         MenuIconFont::FluentRegular);
     SetMenuItemIcon(menu, kContextZoneDelete, L"\uF34C",
@@ -314,6 +331,9 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
         break;
     case kContextZoneDelete:
         RemoveZone(zoneIndex);
+        break;
+    case kContextZoneCompact:
+        CompactZoneItems(zoneIndex);
         break;
     case kContextZoneMaterialFollow:
     case kContextZoneMaterialLight:

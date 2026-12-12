@@ -1628,5 +1628,6 @@
   "zone.rename": "Rename zone",
   "zone.lock": "Lock zone",
   "zone.unlock": "Unlock zone",
-  "zone.delete": "Delete zone"
+  "zone.delete": "Delete zone",
+  "zone.compact": "Arrange icons in zone"
 }

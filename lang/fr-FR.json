@@ -1628,5 +1628,6 @@
   "zone.rename": "Renommer la zone",
   "zone.lock": "Verrouiller la zone",
   "zone.unlock": "Déverrouiller la zone",
-  "zone.delete": "Supprimer la zone"
+  "zone.delete": "Supprimer la zone",
+  "zone.compact": "Aligner les icônes de la zone"
 }

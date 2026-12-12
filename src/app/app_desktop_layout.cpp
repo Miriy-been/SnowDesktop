@@ -118,6 +118,10 @@ void DesktopApp::LayoutItems()
             }
         }
     }
+    // Collision resolution above may have moved icons, which can change which
+    // zone fully contains them. Derive membership once more from the final
+    // cells so a relayout never leaves a stale owner behind.
+    RefreshZoneMembership();
     RebuildContainersAndItems();
 }
 

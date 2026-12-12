@@ -132,6 +132,49 @@ void DesktopApp::LayoutZones()
         zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
         zone.titleBounds = GetZoneTitleRect(zone);
     }
+    RefreshZoneMembership();
+}
+
+/**
+ * @brief 重新推导每个桌面图标的分区归属。
+ *
+ * 归属是几何关系的派生结果，不作为独立状态保存：图标整体落在某分区
+ * 矩形内即归属该分区，否则清空。因此拖动、缩放分区、删除分区都会在
+ * 下一次布局时自动得到正确归属，不需要额外的解绑动作。
+ *
+ * 分区可以互相重叠。重叠时取面积最小的那个，让「小分区套在大分区里」
+ * 的用法表现符合直觉。
+ */
+void DesktopApp::RefreshZoneMembership()
+{
+    for (auto& item : items_)
+    {
+        item.zoneId.clear();
+        if (item.name.empty()) continue;
+        if (item.gridCell.pageId.empty()) continue;
+        if (IsItemInAnyWidget(item)) continue;
+
+        const DesktopZone* owner = nullptr;
+        int ownerArea = 0;
+        for (const auto& zone : zones_)
+        {
+            if (zone.gridCell.pageId != item.gridCell.pageId) continue;
+            if (!snowdesktop::zone_rules::AreaFitsZone(
+                    zone.gridCell.column, zone.gridCell.row,
+                    zone.gridSpan.columns, zone.gridSpan.rows,
+                    item.gridCell.column, item.gridCell.row,
+                    item.gridSpan.columns, item.gridSpan.rows))
+                continue;
+            const int area = zone.gridSpan.columns * zone.gridSpan.rows;
+            if (owner == nullptr || area < ownerArea)
+            {
+                owner = &zone;
+                ownerArea = area;
+            }
+        }
+        if (owner != nullptr)
+            item.zoneId = owner->id;
+    }
 }
 
 std::size_t DesktopApp::HitTestZone(POINT point, int& part) const
@@ -204,6 +247,9 @@ bool DesktopApp::RemoveZone(std::size_t zoneIndex)
 {
     if (zoneIndex >= zones_.size()) return false;
     zones_.erase(zones_.begin() + static_cast<std::ptrdiff_t>(zoneIndex));
+    // Icons that were owned by this zone are now unowned; recompute before
+    // saving so no stale membership survives in the runtime model.
+    RefreshZoneMembership();
     SaveLayoutSlots();
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
@@ -251,6 +297,179 @@ bool DesktopApp::ToggleZoneLock(std::size_t zoneIndex)
     zones_[zoneIndex].locked = !zones_[zoneIndex].locked;
     SaveLayoutSlots();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+/**
+ * @brief 把归属该分区的图标紧凑排列到分区左上角。
+ *
+ * 顺序沿用图标在原页面上的读取顺序（slot），因此整理结果是可预期的。
+ * 分区内被组件占用的格子会被跳过；放不下的图标保持原位，不会被挤到
+ * 分区外，也不会覆盖其它图标。
+ */
+bool DesktopApp::CompactZoneItems(std::size_t zoneIndex)
+{
+    if (zoneIndex >= zones_.size()) return false;
+    const DesktopZone& zone = zones_[zoneIndex];
+    const GridPage* page = FindGridPage(gridPages_, zone.pageId);
+    if (!page) return false;
+
+    const int zoneColumns = std::max(1, zone.gridSpan.columns);
+    const int zoneRows = std::max(1, zone.gridSpan.rows);
+    const int rows = zoneRows;
+
+    // Blocked cells: widgets overlapping this zone are immovable, so icons must
+    // flow around them instead of being placed on top. A widget may stick out
+    // past the zone edge; only its overlapping part blocks, and the clamping
+    // below keeps those cells inside the blocked table.
+    std::vector<std::uint8_t> blocked(
+        static_cast<std::size_t>(zoneColumns) * static_cast<std::size_t>(rows),
+        0);
+    for (const auto& widget : widgets_)
+    {
+        if (!WidgetOccupiesGridSlots(widget)) continue;
+        if (widget.gridCell.pageId != zone.pageId) continue;
+        const int firstColumn = std::max(widget.gridCell.column,
+            zone.gridCell.column);
+        const int lastColumn = std::min(
+            widget.gridCell.column + widget.gridSpan.columns,
+            zone.gridCell.column + zoneColumns);
+        const int firstRow = std::max(widget.gridCell.row, zone.gridCell.row);
+        const int lastRow = std::min(
+            widget.gridCell.row + widget.gridSpan.rows,
+            zone.gridCell.row + rows);
+        for (int column = firstColumn; column < lastColumn; ++column)
+            for (int row = firstRow; row < lastRow; ++row)
+            {
+                blocked[static_cast<std::size_t>(
+                    snowdesktop::zone_rules::ZoneLocalIndex(
+                        column - zone.gridCell.column,
+                        row - zone.gridCell.row, rows))] = 1;
+            }
+    }
+
+    std::vector<std::size_t> members;
+    for (std::size_t i = 0; i < items_.size(); ++i)
+    {
+        const auto& item = items_[i];
+        if (item.name.empty() || item.zoneId != zone.id) continue;
+        members.push_back(i);
+    }
+    if (members.empty()) return false;
+    std::sort(members.begin(), members.end(),
+        [this](std::size_t a, std::size_t b) {
+            return items_[a].slot < items_[b].slot;
+        });
+
+    // Icons that merely overlap the zone edge are not members and stay put, so
+    // their cells must block the packing too; otherwise a moved icon could land
+    // on top of them.
+    for (const auto& item : items_)
+    {
+        if (item.name.empty()) continue;
+        if (item.gridCell.pageId != zone.pageId) continue;
+        if (item.zoneId == zone.id) continue;
+        if (IsItemInAnyWidget(item)) continue;
+        const int firstColumn = std::max(item.gridCell.column,
+            zone.gridCell.column);
+        const int lastColumn = std::min(
+            item.gridCell.column + std::max(1, item.gridSpan.columns),
+            zone.gridCell.column + zoneColumns);
+        const int firstRow = std::max(item.gridCell.row, zone.gridCell.row);
+        const int lastRow = std::min(
+            item.gridCell.row + std::max(1, item.gridSpan.rows),
+            zone.gridCell.row + rows);
+        for (int column = firstColumn; column < lastColumn; ++column)
+            for (int row = firstRow; row < lastRow; ++row)
+                blocked[static_cast<std::size_t>(
+                    snowdesktop::zone_rules::ZoneLocalIndex(
+                        column - zone.gridCell.column,
+                        row - zone.gridCell.row, rows))] = 1;
+    }
+
+    std::vector<int> spanColumns(members.size());
+    std::vector<int> spanRows(members.size());
+    std::vector<int> outColumns(members.size(), 0);
+    std::vector<int> outRows(members.size(), 0);
+    for (std::size_t i = 0; i < members.size(); ++i)
+    {
+        spanColumns[i] = std::max(1, items_[members[i]].gridSpan.columns);
+        spanRows[i] = std::max(1, items_[members[i]].gridSpan.rows);
+    }
+
+    // Members that do not fit keep their original cell. Those cells must then
+    // block the packing, otherwise a packed icon could be moved onto a cell
+    // still held by an icon that never moved, producing an overlap. Pin the
+    // overflow and repack until the result is provably conflict-free.
+    std::vector<std::uint8_t> packingBlocked = blocked;
+    std::size_t placed = 0;
+    bool converged = false;
+    for (std::size_t guard = 0; guard <= members.size() + 1; ++guard)
+    {
+        placed = snowdesktop::zone_rules::CompactIntoZone(
+            zoneColumns, zoneRows,
+            packingBlocked.empty() ? nullptr : packingBlocked.data(),
+            spanColumns.data(), spanRows.data(), members.size(),
+            outColumns.data(), outRows.data());
+        if (placed == members.size())
+        {
+            converged = true;
+            break;
+        }
+        // Pin the current cell of every member that could not be placed.
+        bool pinnedSomething = false;
+        for (std::size_t i = placed; i < members.size(); ++i)
+        {
+            const auto& item = items_[members[i]];
+            for (int column = 0; column < std::max(1, spanColumns[i]); ++column)
+                for (int row = 0; row < std::max(1, spanRows[i]); ++row)
+                {
+                    const int zoneColumn =
+                        item.gridCell.column - zone.gridCell.column + column;
+                    const int zoneRow =
+                        item.gridCell.row - zone.gridCell.row + row;
+                    if (zoneColumn < 0 || zoneColumn >= zoneColumns ||
+                        zoneRow < 0 || zoneRow >= rows)
+                        continue;
+                    auto& slot = packingBlocked[static_cast<std::size_t>(
+                        snowdesktop::zone_rules::ZoneLocalIndex(
+                            zoneColumn, zoneRow, rows))];
+                    if (slot == 0)
+                    {
+                        slot = 1;
+                        pinnedSomething = true;
+                    }
+                }
+        }
+        // Nothing new to pin means every cell of every unplaced member is
+        // already blocked, so no placed member can collide with them.
+        if (!pinnedSomething)
+        {
+            converged = true;
+            break;
+        }
+    }
+    // Refuse to apply anything we could not prove overlap-free.
+    if (!converged || placed == 0) return false;
+
+    bool changed = false;
+    for (std::size_t i = 0; i < placed; ++i)
+    {
+        auto& item = items_[members[i]];
+        const int column = zone.gridCell.column + outColumns[i];
+        const int row = zone.gridCell.row + outRows[i];
+        if (item.gridCell.column == column && item.gridCell.row == row)
+            continue;
+        item.gridCell.column = column;
+        item.gridCell.row = row;
+        item.slot = SlotFromCell(gridPages_, item.gridCell);
+        changed = true;
+    }
+    if (!changed) return false;
+
+    LayoutItems();
+    SaveLayoutSlots();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
     return true;
 }
 

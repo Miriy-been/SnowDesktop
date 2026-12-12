@@ -1628,5 +1628,6 @@
   "zone.rename": "Zone umbenennen",
   "zone.lock": "Zone sperren",
   "zone.unlock": "Zonensperre aufheben",
-  "zone.delete": "Zone löschen"
+  "zone.delete": "Zone löschen",
+  "zone.compact": "Symbole in der Zone anordnen"
 }

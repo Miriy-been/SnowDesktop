@@ -222,6 +222,7 @@ constexpr UINT kContextZoneTitleHidden = 41829;
 constexpr UINT kContextZoneRename = 41830;
 constexpr UINT kContextZoneLock = 41831;
 constexpr UINT kContextZoneDelete = 41832;
+constexpr UINT kContextZoneCompact = 41833;
 constexpr UINT kContextCollectFirst = 41560;
 constexpr UINT kContextCollectLast  = 41590;
 // 分页圆点指示器右键菜单（收集区段与 Lua 组件菜单区段之间的空档）

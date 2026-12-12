@@ -1628,5 +1628,6 @@
   "zone.rename": "ゾーン名を変更",
   "zone.lock": "ゾーンをロック",
   "zone.unlock": "ゾーンのロックを解除",
-  "zone.delete": "ゾーンを削除"
+  "zone.delete": "ゾーンを削除",
+  "zone.compact": "ゾーン内のアイコンを整列"
 }

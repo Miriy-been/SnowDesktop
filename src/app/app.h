@@ -2188,8 +2188,12 @@ private:
     bool SetZoneTitleStyle(size_t zoneIndex, int titleStyle);
     /** @brief 切换分区锁定状态并保存布局。 */
     bool ToggleZoneLock(size_t zoneIndex);
+    /** @brief 把归属该分区的图标紧凑排列到分区左上角。 */
+    bool CompactZoneItems(std::size_t zoneIndex);
     /** @brief 仅在内存中重算分区矩形（不重建容器）。 */
     void LayoutZones();
+    /** @brief 按几何关系重新推导图标的分区归属（不落盘）。 */
+    void RefreshZoneMembership();
     /** @brief 绘制所有分区面板与标题胶囊（在图标之下）。 */
     void DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect);
     /** @brief 解析分区材质得到面板外观覆盖；返回 false 表示跟随全局。 */

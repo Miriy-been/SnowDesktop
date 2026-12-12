@@ -1628,5 +1628,6 @@
   "zone.rename": "Renomear zona",
   "zone.lock": "Bloquear zona",
   "zone.unlock": "Desbloquear zona",
-  "zone.delete": "Excluir zona"
+  "zone.delete": "Excluir zona",
+  "zone.compact": "Organizar ícones na zona"
 }
