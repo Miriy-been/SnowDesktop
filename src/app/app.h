@@ -2224,8 +2224,6 @@ private:
     int MeasureZoneGlyphWidth(const std::wstring& glyph, float scale) const;
     /** @brief 设置分区面板不透明度百分比；0 表示跟随配色。 */
     bool SetZonePanelOpacity(std::size_t zoneIndex, int percent);
-    /** @brief 切换分区的自由摆放；关闭时回到网格对齐。 */
-    bool SetZoneFreePlacement(std::size_t zoneIndex, bool free);
     /** @brief 从画刷缓存取实色画刷（分区绘制用）。 */
     ID2D1SolidColorBrush* GetCachedBrush(
         ID2D1DeviceContext* ctx, const D2D1_COLOR_F& color);

@@ -242,13 +242,13 @@ void DesktopApp::LayoutZones()
  * @brief 把自由摆放的像素偏移与尺寸叠加到分区矩形上。
  *
  * 与组件自由摆放同一套语义：`bounds = 网格位 + freeOffset`，`freeWidth` /
- * `freeHeight` 大于 0 时覆盖网格跨度派生的尺寸。页面未显示时空矩形直接
- * 返回，避免把分区渲染到别的页面上。
+ * `freeHeight` 大于 0 时覆盖网格跨度派生的尺寸。分区始终按自由摆放处理，
+ * 不再有开关；旧数据 offsets 为 0，叠加后仍等于网格矩形，可直接拖动。
+ * 页面未显示时空矩形直接返回，避免把分区渲染到别的页面上。
  */
 void DesktopApp::ApplyZoneFreePlacementTransform(DesktopZone& zone,
     const GridPage* page) const
 {
-    if (!zone.freePosition) return;
     if (IsRectEmptyRect(zone.bounds)) return;
     zone.bounds.left += zone.freeOffsetX;
     zone.bounds.right += zone.freeOffsetX;
@@ -381,9 +381,8 @@ bool DesktopApp::AddZoneAt(GridCell cell, GridSpan span)
     zone.pageId = cell.pageId;
     zone.gridCell = cell;
     zone.gridSpan = span;
-    // Zones are free-placed by default: the initial pixel geometry equals the
-    // grid rect (zero offsets), so nothing moves until the user drags it.
-    zone.freePosition = true;
+    // The initial pixel geometry equals the grid rect (zero offsets), so
+    // nothing moves until the user drags it.
     zone.title = _LW("zone.default_title");
     snowdesktop::zone_rules::ClampToPage(
         zone.gridCell.column, zone.gridCell.row,
@@ -458,32 +457,6 @@ bool DesktopApp::SetZoneTitleStyle(std::size_t zoneIndex, int titleStyle)
     SaveLayoutSlots();
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
-    return true;
-}
-
-/**
- * @brief 切换分区的自由摆放。
- *
- * 关闭时清空像素偏移与像素尺寸，分区回到网格跨度派生的位置与大小，因此
- * 可以随时在「自由摆放」与「对齐网格」之间来回切换而不会丢失网格锚点。
- */
-bool DesktopApp::SetZoneFreePlacement(std::size_t zoneIndex, bool free)
-{
-    if (zoneIndex >= zones_.size()) return false;
-    DesktopZone& zone = zones_[zoneIndex];
-    if (zone.freePosition == free) return true;
-    zone.freePosition = free;
-    if (!free)
-    {
-        zone.freeOffsetX = 0;
-        zone.freeOffsetY = 0;
-        zone.freeWidth = 0;
-        zone.freeHeight = 0;
-    }
-    LayoutZones();
-    SaveLayoutSlots();
-    InvalidateDragStaticScene();
-    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
     return true;
 }
 

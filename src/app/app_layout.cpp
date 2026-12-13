@@ -644,7 +644,9 @@ void DesktopApp::LoadLayoutSlots()
         zone.titleStyle = snowdesktop::zone_rules::NormalizeTitleStyle(
             saved.titleStyle);
         zone.locked = saved.locked;
-        zone.freePosition = saved.freePosition;
+        // Free placement is unconditional now. Legacy records simply carry zero
+        // offsets (and no freePosition key at all), so they load exactly on
+        // their grid rect and are draggable immediately without any switch.
         zone.freeOffsetX = saved.freeOffsetX;
         zone.freeOffsetY = saved.freeOffsetY;
         zone.freeWidth = saved.freeWidth;
@@ -1134,8 +1136,6 @@ bool DesktopApp::SaveLayoutSlots()
              << ", \"panelOpacity\": " << zone.panelOpacity
              << ", \"titleStyle\": " << zone.titleStyle
              << ", \"locked\": " << (zone.locked ? "true" : "false")
-             << ", \"freePosition\": "
-             << (zone.freePosition ? "true" : "false")
              << ", \"freeOffsetX\": " << zone.freeOffsetX
              << ", \"freeOffsetY\": " << zone.freeOffsetY
              << ", \"freeWidth\": " << zone.freeWidth

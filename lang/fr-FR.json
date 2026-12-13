@@ -1649,7 +1649,5 @@
   "zone.glyph.important": "Important",
   "zone.glyph.none": "Aucune icône",
   "zone.opacity": "Opacité",
-  "zone.opacity.follow": "Selon la couleur",
-  "zone.free_place": "Placement libre",
-  "zone.snap_grid": "Aligner sur la grille"
+  "zone.opacity.follow": "Selon la couleur"
 }

@@ -122,8 +122,7 @@ struct DesktopZone
     /// 0 胶囊标题，1 纯文字，2 无标题。
     int titleStyle = 0;
     bool locked = false;
-    /// 自由摆放：不吸附网格，bounds = 网格位 + freeOffset。
-    bool freePosition = false;
+    /// 自由摆放：bounds = 网格位 + 像素偏移，始终生效。
     int freeOffsetX = 0;
     int freeOffsetY = 0;
     /// 自由摆放像素尺寸：>0 时覆盖 gridSpan 派生的尺寸。

@@ -31,10 +31,8 @@ bool DesktopApp::UpdateZoneGesture(POINT point)
     if (zoneDragIndex_ >= zones_.size()) return true;
 
     DesktopZone& zone = zones_[zoneDragIndex_];
-    // Free placement: zones move and resize in pixels, not whole cells. The
-    // grid cell is kept as an anchor so a zone without free placement (or after
-    // resetting it) still has a valid grid position to fall back to.
-    zone.freePosition = true;
+    // Zones always move and resize in pixels. The grid cell is kept as the
+    // anchor the offsets are expressed against.
     if (zoneDragPart_ == 2)
     {
         const int minWidth = snowdesktop::zone_rules::kMinFreeZoneWidth;
@@ -84,7 +82,7 @@ bool DesktopApp::EndZoneGesture(bool commit)
         if (zoneIndex < zones_.size())
         {
             DesktopZone& zone = zones_[zoneIndex];
-            if (zone.freePosition && !IsRectEmptyRect(zone.bounds))
+            if (!IsRectEmptyRect(zone.bounds))
             {
                 zone.freeWidth = std::max(
                     snowdesktop::zone_rules::kMinFreeZoneWidth,
@@ -361,11 +359,6 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
         AppendMenuW(menu, MF_POPUP,
             reinterpret_cast<UINT_PTR>(glyphMenu), _LW("zone.glyph"));
     }
-    // Zones are free-placed by default now; the menu keeps an explicit way back
-    // to grid alignment (and an indicator of the current mode).
-    AppendMenuW(menu,
-        (zone.freePosition ? (MF_STRING | MF_CHECKED) : MF_STRING),
-        kContextZoneFreePlace, _LW("zone.free_place"));
     if (opacityMenu)
     {
         // Preset steps keep the menu a single click away while still covering
@@ -481,9 +474,6 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     case kContextZoneOpacityFollow:
         SetZonePanelOpacity(zoneIndex,
             snowdesktop::zone_rules::kPanelOpacityFollow);
-        break;
-    case kContextZoneFreePlace:
-        SetZoneFreePlacement(zoneIndex, !zone.freePosition);
         break;
     default:
         if (command >= kContextZoneAccentFirst &&

@@ -545,8 +545,6 @@ bool DecodeZones(const JsonValue& root, Document& document,
                 record.titleStyle, nullptr) ||
             !ReadBoolean(object, "locked", path + ".locked",
                 record.locked, nullptr) ||
-            !ReadOptionalBoolean(object, "freePosition",
-                path + ".freePosition", record.freePosition, nullptr) ||
             !ReadOptionalInteger(object, "freeOffsetX",
                 path + ".freeOffsetX", record.freeOffsetX, nullptr) ||
             !ReadOptionalInteger(object, "freeOffsetY",
