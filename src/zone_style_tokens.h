@@ -58,7 +58,7 @@ struct TitleToken
     /** 字号（CU）。 */
     float fontSize = 13.0f;
     /** 胶囊底色不透明度（0-1）。 */
-    float backgroundAlpha = 0.86f;
+    float backgroundAlpha = 1.0f;
     /** 胶囊圆角相对自身高度的比例（0-0.5）。 */
     float cornerRatio = 0.5f;
     /** 标题与面板上边缘的距离（CU）。0 表示紧贴面板上边缘。 */
@@ -98,7 +98,7 @@ struct AccentToken
     float pillG = 0.93f;
     float pillB = 0.88f;
     /** 标题胶囊不透明度（0-1）。 */
-    float pillAlpha = 0.92f;
+    float pillAlpha = 1.0f;
     /** 标题文字颜色（RGB，0-1）。 */
     float textR = 0.24f;
     float textG = 0.18f;

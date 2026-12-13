@@ -900,6 +900,12 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             const RECT pill = zone.titleBounds;
             if (zone.titleStyle == 0)
             {
+                // The pill straddles the panel edge (placement 2), so its fill
+                // composites over two different backdrops: wallpaper above the
+                // seam and panel below it. Any translucency therefore reads as a
+                // bright top band and a dark bottom band — a fake highlight and a
+                // fake drop shadow. Both opacity knobs default to 1.0 so the pill
+                // is one flat colour; no decoration is drawn on top of it.
                 const D2D1_COLOR_F pillFill = D2D1::ColorF(
                     accent.pillR, accent.pillG, accent.pillB,
                     accent.pillAlpha * titleToken.backgroundAlpha);

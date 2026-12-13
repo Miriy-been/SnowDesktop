@@ -157,17 +157,17 @@ Tokens::Tokens()
         m.acrylicNoise = true;
         m.contentTheme = 1;
     }
-    title.height = 26.0f;
-    title.paddingX = 11.0f;
-    title.fontSize = 13.0f;
-    title.backgroundAlpha = 0.86f;
+    title.height = 36.0f;
+    title.paddingX = 15.0f;
+    title.fontSize = 18.0f;
+    title.backgroundAlpha = 1.0f;
     title.cornerRatio = 0.5f;
     // 0 表示胶囊下缘紧贴面板上边缘；负值可继续向面板方向微调。
     title.offsetY = 0.0f;
     // 与参考图对齐：胶囊左缘从面板左边缘再往内缩一点。
     title.offsetX = 12.0f;
-    title.glyphSize = 15.0f;
-    title.glyphGap = 6.0f;
+    title.glyphSize = 20.0f;
+    title.glyphGap = 7.0f;
     title.textAlpha = 0.95f;
     // 默认跌骑面板上边缘，与参考图一致。
     title.placement = 2;
@@ -182,7 +182,7 @@ Tokens::Tokens()
         a.panelR = 0.96f; a.panelG = 0.97f; a.panelB = 0.99f;
         a.panelAlpha = 0.10f;
         a.pillR = 0.99f; a.pillG = 0.93f; a.pillB = 0.88f;
-        a.pillAlpha = 0.92f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.24f; a.textG = 0.18f; a.textB = 0.14f;
         a.borderR = 1.0f; a.borderG = 1.0f; a.borderB = 1.0f;
         a.borderAlpha = 0.30f;
@@ -193,7 +193,7 @@ Tokens::Tokens()
         a.panelR = 0.98f; a.panelG = 0.95f; a.panelB = 0.92f;
         a.panelAlpha = 0.10f;
         a.pillR = 0.99f; a.pillG = 0.91f; a.pillB = 0.85f;
-        a.pillAlpha = 0.94f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.28f; a.textG = 0.18f; a.textB = 0.12f;
         a.borderR = 1.0f; a.borderG = 0.93f; a.borderB = 0.88f;
         a.borderAlpha = 0.34f;
@@ -204,7 +204,7 @@ Tokens::Tokens()
         a.panelR = 0.93f; a.panelG = 0.96f; a.panelB = 0.99f;
         a.panelAlpha = 0.11f;
         a.pillR = 0.90f; a.pillG = 0.95f; a.pillB = 0.99f;
-        a.pillAlpha = 0.94f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.10f; a.textG = 0.22f; a.textB = 0.34f;
         a.borderR = 0.86f; a.borderG = 0.93f; a.borderB = 1.0f;
         a.borderAlpha = 0.34f;
@@ -215,7 +215,7 @@ Tokens::Tokens()
         a.panelR = 0.99f; a.panelG = 0.94f; a.panelB = 0.90f;
         a.panelAlpha = 0.11f;
         a.pillR = 0.99f; a.pillG = 0.88f; a.pillB = 0.80f;
-        a.pillAlpha = 0.94f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.34f; a.textG = 0.14f; a.textB = 0.06f;
         a.borderR = 1.0f; a.borderG = 0.90f; a.borderB = 0.82f;
         a.borderAlpha = 0.34f;
@@ -226,7 +226,7 @@ Tokens::Tokens()
         a.panelR = 0.93f; a.panelG = 0.98f; a.panelB = 0.95f;
         a.panelAlpha = 0.10f;
         a.pillR = 0.89f; a.pillG = 0.97f; a.pillB = 0.92f;
-        a.pillAlpha = 0.94f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.10f; a.textG = 0.28f; a.textB = 0.20f;
         a.borderR = 0.86f; a.borderG = 0.97f; a.borderB = 0.91f;
         a.borderAlpha = 0.32f;
@@ -237,7 +237,7 @@ Tokens::Tokens()
         a.panelR = 0.95f; a.panelG = 0.94f; a.panelB = 0.99f;
         a.panelAlpha = 0.10f;
         a.pillR = 0.93f; a.pillG = 0.91f; a.pillB = 0.99f;
-        a.pillAlpha = 0.94f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.22f; a.textG = 0.16f; a.textB = 0.36f;
         a.borderR = 0.92f; a.borderG = 0.90f; a.borderB = 1.0f;
         a.borderAlpha = 0.32f;
@@ -248,7 +248,7 @@ Tokens::Tokens()
         a.panelR = 0.90f; a.panelG = 0.92f; a.panelB = 0.95f;
         a.panelAlpha = 0.12f;
         a.pillR = 0.88f; a.pillG = 0.90f; a.pillB = 0.93f;
-        a.pillAlpha = 0.94f;
+        a.pillAlpha = 1.0f;
         a.textR = 0.16f; a.textG = 0.18f; a.textB = 0.22f;
         a.borderR = 0.88f; a.borderG = 0.91f; a.borderB = 0.95f;
         a.borderAlpha = 0.30f;
