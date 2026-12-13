@@ -109,8 +109,8 @@ Tokens::Tokens()
         m.blurRadius = 44.0f;
         m.cornerRadius = 26.0f;
         m.borderAlpha = 0.30f;
-        m.innerHighlight = 0.70f;
-        m.shadowAlpha = 0.14f;
+        m.innerHighlight = 0.0f;
+        m.shadowAlpha = 0.0f;
         m.shadowBlur = 26.0f;
         m.shadowOffsetY = 6.0f;
         m.contentTheme = 0;
@@ -123,8 +123,8 @@ Tokens::Tokens()
         m.blurRadius = 44.0f;
         m.cornerRadius = 26.0f;
         m.borderAlpha = 0.20f;
-        m.innerHighlight = 0.40f;
-        m.shadowAlpha = 0.26f;
+        m.innerHighlight = 0.0f;
+        m.shadowAlpha = 0.0f;
         m.shadowBlur = 26.0f;
         m.shadowOffsetY = 6.0f;
         m.contentTheme = 1;
@@ -136,8 +136,8 @@ Tokens::Tokens()
         m.blurRadius = 0.0f; // 纯色不采样背景
         m.cornerRadius = 26.0f;
         m.borderAlpha = 0.12f;
-        m.innerHighlight = 0.22f;
-        m.shadowAlpha = 0.24f;
+        m.innerHighlight = 0.0f;
+        m.shadowAlpha = 0.0f;
         m.shadowBlur = 24.0f;
         m.shadowOffsetY = 6.0f;
         m.contentTheme = 1;
@@ -150,8 +150,8 @@ Tokens::Tokens()
         m.blurRadius = 52.0f;
         m.cornerRadius = 28.0f;
         m.borderAlpha = 0.16f;
-        m.innerHighlight = 0.34f;
-        m.shadowAlpha = 0.26f;
+        m.innerHighlight = 0.0f;
+        m.shadowAlpha = 0.0f;
         m.shadowBlur = 26.0f;
         m.shadowOffsetY = 6.0f;
         m.acrylicNoise = true;

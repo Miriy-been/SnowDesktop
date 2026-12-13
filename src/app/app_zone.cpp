@@ -67,6 +67,33 @@ int DesktopApp::MeasureZoneGlyphWidth(const std::wstring& glyph,
     return std::max(nominal, measured);
 }
 
+/**
+ * @brief 测量一组文字的单个行盒高度（物理像素）。
+ *
+ * 胶囊里图标与文字使用两种不同字体（Segoe UI Emoji 与 Segoe UI），它们的
+ * 行高并不相同。若两者都直接把整条胶囊当作绘制矩形并居中，各自的行盒会
+ * 按自己的行高在矩形内居中，导致视觉重心错位、看起来没有对齐。测出真实
+ * 行高后，才能让两者共用同一条中心线。
+ *
+ * @return 行盒高度；测量失败时返回 0，由调用方退回整条胶囊高度。
+ */
+int DesktopApp::MeasureZoneTextLineHeight(const std::wstring& sample,
+    IDWriteTextFormat* format) const
+{
+    if (!format || !dwriteFactory_) return 0;
+    const std::wstring probe = sample.empty() ? std::wstring(L"Ag") : sample;
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(dwriteFactory_->CreateTextLayout(
+            probe.c_str(), static_cast<UINT32>(probe.size()), format,
+            400.0f, 400.0f, &layout)) || !layout)
+        return 0;
+    DWRITE_TEXT_METRICS metrics{};
+    if (FAILED(layout->GetMetrics(&metrics))) return 0;
+    const float height = metrics.height;
+    if (!(height > 0.0f)) return 0;
+    return static_cast<int>(std::ceil(height));
+}
+
 RECT DesktopApp::GetZoneTitleRect(const DesktopZone& zone) const
 {
     if (IsRectEmptyRect(zone.bounds)) return {};
@@ -778,10 +805,10 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
         const float cornerRadius = material.cornerRadius;
         const float borderAlpha = std::max(accent.borderAlpha,
             material.borderAlpha * 0.5f);
-        const float innerHighlight = material.innerHighlight;
-        const float shadowAlpha = material.shadowAlpha;
-        const float shadowBlur = material.shadowBlur;
-        const float shadowOffsetY = material.shadowOffsetY;
+        // Panel top highlight and drop shadow are intentionally not drawn: the
+        // expected design is one even frosted surface with no rim light and no
+        // shadow. The token fields stay readable for compatibility but zone
+        // rendering never uses them.
         const bool acrylicNoise = material.acrylicNoise;
         // contentTheme is a per-material switch, so it wins over the global
         // light/dark content theme.
@@ -791,31 +818,6 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             static_cast<float>(std::lround(cornerRadius * scale)));
         const D2D1_ROUNDED_RECT rounded =
             D2D1::RoundedRect(ToD2DRect(frame), radius, radius);
-
-        // 1. Soft outer shadow first, so the panel edge reads against busy
-        // wallpaper. A cheap approximation: a few translucent offset rounds.
-        if (shadowAlpha > 0.0f && shadowBlur > 0.0f)
-        {
-            const int layers = 3;
-            for (int layer = 0; layer < layers; ++layer)
-            {
-                const float t = static_cast<float>(layer + 1) /
-                    static_cast<float>(layers);
-                const float spread = shadowBlur * 0.5f * t * scale;
-                const D2D1_ROUNDED_RECT halo = D2D1::RoundedRect(
-                    D2D1::RectF(
-                        static_cast<float>(frame.left) - spread * 0.25f,
-                        static_cast<float>(frame.top) + shadowOffsetY * scale,
-                        static_cast<float>(frame.right) + spread * 0.25f,
-                        static_cast<float>(frame.bottom) +
-                            shadowOffsetY * scale + spread * 0.5f),
-                    radius + spread * 0.5f, radius + spread * 0.5f);
-                const D2D1_COLOR_F shadowColor = D2D1::ColorF(
-                    0.0f, 0.0f, 0.0f, shadowAlpha * 0.28f / t);
-                if (auto* brush = GetCachedBrush(ctx, shadowColor))
-                    ctx->FillRoundedRectangle(halo, brush);
-            }
-        }
 
         // 2. Native backdrop blur panel (real wallpaper sampling).
         const std::uintptr_t ownerKey =
@@ -876,24 +878,6 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
                 ctx->DrawRoundedRectangle(rounded, brush, 1.0f);
         }
 
-        // 6. Inner top highlight: the "lit edge" that makes frosted glass read
-        // as a physical surface instead of a flat rectangle.
-        if (innerHighlight > 0.0f)
-        {
-            const D2D1_ROUNDED_RECT inner = D2D1::RoundedRect(
-                D2D1::RectF(
-                    static_cast<float>(frame.left) + 1.0f,
-                    static_cast<float>(frame.top) + 1.0f,
-                    static_cast<float>(frame.right) - 1.0f,
-                    static_cast<float>(frame.bottom) - 1.0f),
-                std::max(0.0f, radius - 1.0f),
-                std::max(0.0f, radius - 1.0f));
-            const D2D1_COLOR_F highlight = D2D1::ColorF(
-                1.0f, 1.0f, 1.0f, innerHighlight * 0.55f);
-            if (auto* brush = GetCachedBrush(ctx, highlight))
-                ctx->DrawRoundedRectangle(inner, brush, 1.0f);
-        }
-
         // 7. Title pill: accent-tinted fill, optional colour glyph, then text.
         if (zone.titleStyle != 2 && (!zone.title.empty() || !zone.glyph.empty()))
         {
@@ -931,6 +915,19 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             content.right -= padX;
             if (content.right <= content.left) content.right = content.left + 1;
 
+            // The emoji face and the UI face have different line heights. Giving
+            // both the full pill rect makes each centre its own line box, so the
+            // glyph and the text sit on different visual centres and look
+            // misaligned. Anchor both to the pill's vertical centre instead, each
+            // using its own measured line height.
+            const int pillCentreY = (content.top + content.bottom) / 2;
+            auto centredRow = [&](int rowHeight) {
+                const int h = rowHeight > 0
+                    ? rowHeight : (content.bottom - content.top);
+                const int top = pillCentreY - h / 2;
+                return MakeRect(content.left, top, content.right, top + h);
+            };
+
             RECT glyphRect = content;
             if (!zone.glyph.empty() && titleToken.glyphSize > 0.0f)
             {
@@ -939,14 +936,18 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
                 // clipped on the right.
                 const int glyphWidth = std::max(1,
                     MeasureZoneGlyphWidth(zone.glyph, scale));
-                glyphRect.right = std::min(
-                    glyphRect.left + glyphWidth, content.right);
+                IDWriteTextFormat* glyphFormat = GetZoneGlyphTextFormat();
+                const int glyphLineHeight = MeasureZoneTextLineHeight(
+                    zone.glyph, glyphFormat);
+                RECT glyphColumn = centredRow(glyphLineHeight);
+                glyphColumn.right = std::min(
+                    glyphColumn.left + glyphWidth, content.right);
                 const int gap = std::max(0, static_cast<int>(
                     std::lround(titleToken.glyphGap * scale)));
                 content.left = std::min(
-                    glyphRect.right + gap, content.right);
-                if (IDWriteTextFormat* glyphFormat =
-                        GetZoneGlyphTextFormat())
+                    glyphColumn.right + gap, content.right);
+                glyphRect = glyphColumn;
+                if (glyphFormat)
                 {
                     DrawD2DTextEllipsis(ctx, zone.glyph, glyphRect,
                         glyphFormat, titleColor,
@@ -957,18 +958,23 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             }
             if (!zone.title.empty() && content.right > content.left)
             {
+                // Same rule as the glyph: centre the text's own line box on the
+                // pill's vertical centre so the two share one centre line.
+                IDWriteTextFormat* titleFormat = GetZoneTitleTextFormat();
+                RECT textRow = centredRow(MeasureZoneTextLineHeight(
+                    zone.title, titleFormat));
                 if (zone.titleStyle == 1)
                 {
-                    RECT shadowRect = content;
+                    RECT shadowRect = textRow;
                     OffsetRect(&shadowRect, 1, 1);
                     DrawD2DTextEllipsis(ctx, zone.title, shadowRect,
-                        GetZoneTitleTextFormat(),
+                        titleFormat,
                         D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.55f),
                         DWRITE_TEXT_ALIGNMENT_LEADING,
                         DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 }
-                DrawD2DTextEllipsis(ctx, zone.title, content,
-                    GetZoneTitleTextFormat(), titleColor,
+                DrawD2DTextEllipsis(ctx, zone.title, textRow,
+                    titleFormat, titleColor,
                     DWRITE_TEXT_ALIGNMENT_LEADING,
                     DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             }
