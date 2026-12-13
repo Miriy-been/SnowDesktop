@@ -17,7 +17,10 @@ namespace
 {
 constexpr float kZoneInsetCu = snowdesktop::zone_style::kPanelInsetCu;
 constexpr float kZoneHandleCu = snowdesktop::zone_style::kResizeHandleCu;
-constexpr float kZoneEdgeBandCu = snowdesktop::zone_style::kEdgeBandCu;
+/** 缩放小圆点直径（CU），与组件 chrome 的缩放点视觉重量一致。 */
+constexpr float kZoneResizeDotCu = 10.0f;
+/** 无标题分区的顶部移动抓取带高度（CU）。 */
+constexpr float kZoneMoveBandCu = 10.0f;
 }
 
 std::wstring DesktopApp::GenerateZoneId() const
@@ -229,9 +232,45 @@ void DesktopApp::LayoutZones()
             zone.gridSpan.columns, zone.gridSpan.rows,
             page->columns, page->rows);
         zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+        ApplyZoneFreePlacementTransform(zone, page);
         zone.titleBounds = GetZoneTitleRect(zone);
     }
     RefreshZoneMembership();
+}
+
+/**
+ * @brief 把自由摆放的像素偏移与尺寸叠加到分区矩形上。
+ *
+ * 与组件自由摆放同一套语义：`bounds = 网格位 + freeOffset`，`freeWidth` /
+ * `freeHeight` 大于 0 时覆盖网格跨度派生的尺寸。页面未显示时空矩形直接
+ * 返回，避免把分区渲染到别的页面上。
+ */
+void DesktopApp::ApplyZoneFreePlacementTransform(DesktopZone& zone,
+    const GridPage* page) const
+{
+    if (!zone.freePosition) return;
+    if (IsRectEmptyRect(zone.bounds)) return;
+    zone.bounds.left += zone.freeOffsetX;
+    zone.bounds.right += zone.freeOffsetX;
+    zone.bounds.top += zone.freeOffsetY;
+    zone.bounds.bottom += zone.freeOffsetY;
+    if (zone.freeWidth > 0)
+        zone.bounds.right = zone.bounds.left + zone.freeWidth;
+    if (zone.freeHeight > 0)
+        zone.bounds.bottom = zone.bounds.top + zone.freeHeight;
+    if (page)
+    {
+        int left = static_cast<int>(zone.bounds.left);
+        int top = static_cast<int>(zone.bounds.top);
+        int right = static_cast<int>(zone.bounds.right);
+        int bottom = static_cast<int>(zone.bounds.bottom);
+        snowdesktop::zone_rules::ClampRectToWorkArea(left, top, right, bottom,
+            static_cast<int>(page->workArea.left),
+            static_cast<int>(page->workArea.top),
+            static_cast<int>(page->workArea.right),
+            static_cast<int>(page->workArea.bottom));
+        zone.bounds = MakeRect(left, top, right, bottom);
+    }
 }
 
 /**
@@ -284,33 +323,46 @@ std::size_t DesktopApp::HitTestZone(POINT point, int& part) const
     {
         const DesktopZone& zone = zones_[index - 1];
         if (IsRectEmptyRect(zone.bounds)) continue;
+        const GridPage* page = FindGridPage(gridPages_, zone.pageId);
+        const float scale = page ? GetGridPageCuScale(*page) : 1.0f;
+        // The resize handle is checked first: it lives in the corner and must
+        // win over the panel interior.
+        const int handle = std::max(8, static_cast<int>(
+            std::lround(kZoneHandleCu * scale)));
+        RECT corner = zone.bounds;
+        corner.left = std::max(corner.left, corner.right - handle);
+        corner.top = std::max(corner.top, corner.bottom - handle);
+        if (!zone.locked && PtInRect(&corner, point))
+        {
+            part = 2;
+            return index - 1;
+        }
         if (zone.titleStyle != 2 && !IsRectEmptyRect(zone.titleBounds) &&
             PtInRect(&zone.titleBounds, point))
         {
             part = 1;
             return index - 1;
         }
-        const GridPage* page = FindGridPage(gridPages_, zone.pageId);
-        const float scale = page ? GetGridPageCuScale(*page) : 1.0f;
-        const int handle = std::max(8, static_cast<int>(
-            std::lround(kZoneHandleCu * scale)));
-        RECT corner = zone.bounds;
-        corner.left = std::max(corner.left, corner.right - handle);
-        corner.top = std::max(corner.top, corner.bottom - handle);
-        if (PtInRect(&corner, point))
+        // A titleless zone has no pill to grab, so keep a thin band along its
+        // top edge as the move handle instead of falling through to the menu.
+        if (zone.titleStyle == 2)
         {
-            part = 2;
-            return index - 1;
+            const int band = std::max(4, static_cast<int>(
+                std::lround(kZoneMoveBandCu * scale)));
+            RECT topEdge = zone.bounds;
+            topEdge.bottom = std::min(topEdge.bottom, topEdge.top + band);
+            if (PtInRect(&topEdge, point))
+            {
+                part = 1;
+                return index - 1;
+            }
         }
-        // The panel edge is always a grab band. It keeps titleless zones
-        // movable without giving the interior (where icons live) a hit area.
-        const int band = std::max(4, static_cast<int>(
-            std::lround(kZoneEdgeBandCu * scale)));
-        RECT top = zone.bounds;
-        top.bottom = std::min(top.bottom, top.top + band);
-        if (PtInRect(&top, point))
+        // Anywhere else inside the panel: a third part that only the right-click
+        // path consumes. Left-button presses still fall through to icons, so the
+        // panel stays a visual frame rather than a click blocker.
+        if (PtInRect(&zone.bounds, point))
         {
-            part = 1;
+            part = kZoneHitInterior;
             return index - 1;
         }
     }
@@ -329,6 +381,9 @@ bool DesktopApp::AddZoneAt(GridCell cell, GridSpan span)
     zone.pageId = cell.pageId;
     zone.gridCell = cell;
     zone.gridSpan = span;
+    // Zones are free-placed by default: the initial pixel geometry equals the
+    // grid rect (zero offsets), so nothing moves until the user drags it.
+    zone.freePosition = true;
     zone.title = _LW("zone.default_title");
     snowdesktop::zone_rules::ClampToPage(
         zone.gridCell.column, zone.gridCell.row,
@@ -403,6 +458,32 @@ bool DesktopApp::SetZoneTitleStyle(std::size_t zoneIndex, int titleStyle)
     SaveLayoutSlots();
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+/**
+ * @brief 切换分区的自由摆放。
+ *
+ * 关闭时清空像素偏移与像素尺寸，分区回到网格跨度派生的位置与大小，因此
+ * 可以随时在「自由摆放」与「对齐网格」之间来回切换而不会丢失网格锚点。
+ */
+bool DesktopApp::SetZoneFreePlacement(std::size_t zoneIndex, bool free)
+{
+    if (zoneIndex >= zones_.size()) return false;
+    DesktopZone& zone = zones_[zoneIndex];
+    if (zone.freePosition == free) return true;
+    zone.freePosition = free;
+    if (!free)
+    {
+        zone.freeOffsetX = 0;
+        zone.freeOffsetY = 0;
+        zone.freeWidth = 0;
+        zone.freeHeight = 0;
+    }
+    LayoutZones();
+    SaveLayoutSlots();
+    InvalidateDragStaticScene();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
     return true;
 }
 
@@ -914,7 +995,10 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             }
         }
 
-        // 8. Hover-only resize affordance.
+        // 8. Resize affordance: same visual language as the widget chrome — a
+        // single small rounded dot with a hairline stroke centred inside the
+        // corner hit area, instead of a large filled square. Shown on hover so
+        // the panel stays clean at rest.
         if (!zone.locked && PtInRect(&zone.bounds, lastMousePoint_))
         {
             const int handle = std::max(8, static_cast<int>(
@@ -922,11 +1006,21 @@ void DesktopApp::DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect)
             RECT corner = zone.bounds;
             corner.left = std::max(corner.left, corner.right - handle);
             corner.top = std::max(corner.top, corner.bottom - handle);
-            const D2D1_COLOR_F handleFill = darkText
-                ? D2D1::ColorF(0.06f, 0.08f, 0.12f, 0.22f)
-                : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f);
-            DrawD2DRoundedRectangle(ctx, corner, radius * 0.5f,
-                handleFill, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
+            const int dot = std::max(6, static_cast<int>(
+                std::lround(kZoneResizeDotCu * scale)));
+            const int centerX = corner.left + (corner.right - corner.left) / 2;
+            const int centerY = corner.top + (corner.bottom - corner.top) / 2;
+            const RECT dotRect = MakeRect(
+                centerX - dot / 2, centerY - dot / 2,
+                centerX - dot / 2 + dot, centerY - dot / 2 + dot);
+            const D2D1_COLOR_F dotFill = darkText
+                ? D2D1::ColorF(0.06f, 0.08f, 0.12f, 0.34f)
+                : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.34f);
+            const D2D1_COLOR_F dotStroke = darkText
+                ? D2D1::ColorF(0.06f, 0.08f, 0.12f, 0.50f)
+                : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.50f);
+            DrawD2DRoundedRectangle(ctx, dotRect,
+                static_cast<float>(dot) / 2.0f, dotFill, dotStroke, 1.0f);
         }
     }
 }

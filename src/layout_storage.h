@@ -104,6 +104,11 @@ struct ZoneRecord
     int panelOpacity = 0;
     int titleStyle = 0;
     bool locked = false;
+    bool freePosition = false;
+    int freeOffsetX = 0;
+    int freeOffsetY = 0;
+    int freeWidth = 0;
+    int freeHeight = 0;
 };
 
 struct DockRecord

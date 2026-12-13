@@ -2197,10 +2197,19 @@ private:
     bool SetZoneTitleStyle(size_t zoneIndex, int titleStyle);
     /** @brief 切换分区锁定状态并保存布局。 */
     bool ToggleZoneLock(size_t zoneIndex);
+    /**
+     * @brief 分区命中部位：0 未命中，1 标题/移动，2 缩放手柄，3 面板内部。
+     *
+     * 面板内部只被右键路径消费，左键仍然穿透给桌面图标。
+     */
+    static constexpr int kZoneHitInterior = 3;
     /** @brief 把归属该分区的图标紧凑排列到分区左上角。 */
     bool CompactZoneItems(std::size_t zoneIndex);
     /** @brief 仅在内存中重算分区矩形（不重建容器）。 */
     void LayoutZones();
+    /** @brief 把自由摆放的像素偏移与尺寸叠加到分区矩形上。 */
+    void ApplyZoneFreePlacementTransform(DesktopZone& zone,
+        const GridPage* page) const;
     /** @brief 按几何关系重新推导图标的分区归属（不落盘）。 */
     void RefreshZoneMembership();
     /** @brief 绘制所有分区面板与标题胶囊（在图标之下）。 */
@@ -2215,6 +2224,8 @@ private:
     int MeasureZoneGlyphWidth(const std::wstring& glyph, float scale) const;
     /** @brief 设置分区面板不透明度百分比；0 表示跟随配色。 */
     bool SetZonePanelOpacity(std::size_t zoneIndex, int percent);
+    /** @brief 切换分区的自由摆放；关闭时回到网格对齐。 */
+    bool SetZoneFreePlacement(std::size_t zoneIndex, bool free);
     /** @brief 从画刷缓存取实色画刷（分区绘制用）。 */
     ID2D1SolidColorBrush* GetCachedBrush(
         ID2D1DeviceContext* ctx, const D2D1_COLOR_F& color);
@@ -2246,6 +2257,10 @@ private:
     POINT zoneDragStartPoint_{};
     GridCell zoneDragStartCell_{};
     GridSpan zoneDragStartSpan_{};
+    int zoneDragStartFreeOffsetX_ = 0;
+    int zoneDragStartFreeOffsetY_ = 0;
+    int zoneDragStartFreeWidth_ = 0;
+    int zoneDragStartFreeHeight_ = 0;
     bool zoneDragActive_ = false;
     bool zoneDragMoved_ = false;
     /** @brief 当前指针所在分区索引（仅用于悬停缩放角重绘）。 */

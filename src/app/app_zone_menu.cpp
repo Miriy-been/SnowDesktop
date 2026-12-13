@@ -9,7 +9,7 @@
 
 namespace
 {
-/** @brief 拖动开始前的最小位移（物理像素），避免抖动触发吸附位移。 */
+/** @brief 拖动开始前的最小位移（物理像素），避免抖动触发位移。 */
 constexpr int kZoneDragThreshold = 4;
 }
 
@@ -28,37 +28,33 @@ bool DesktopApp::UpdateZoneGesture(POINT point)
 
     const GridPage* page = FindGridPage(gridPages_, zoneDragStartCell_.pageId);
     if (!page) return true;
-
-    // Convert the pixel delta into whole cells so the panel moves in the same
-    // rhythm as icons. cellWidth/cellHeight already include the configured
-    // spacing, so this never drifts against the grid.
-    const int pitchX = std::max(1, page->cellWidth);
-    const int pitchY = std::max(1, page->cellHeight);
-    const int deltaColumns = dx >= 0 ? dx / pitchX : -((-dx + pitchX - 1) / pitchX);
-    const int deltaRows = dy >= 0 ? dy / pitchY : -((-dy + pitchY - 1) / pitchY);
-
     if (zoneDragIndex_ >= zones_.size()) return true;
+
     DesktopZone& zone = zones_[zoneDragIndex_];
+    // Free placement: zones move and resize in pixels, not whole cells. The
+    // grid cell is kept as an anchor so a zone without free placement (or after
+    // resetting it) still has a valid grid position to fall back to.
+    zone.freePosition = true;
     if (zoneDragPart_ == 2)
     {
-        zone.gridCell = zoneDragStartCell_;
-        zone.gridSpan = zoneDragStartSpan_;
-        snowdesktop::zone_rules::ResizeFromBottomRight(
-            zone.gridCell.column, zone.gridCell.row,
-            zone.gridSpan.columns, zone.gridSpan.rows,
-            deltaColumns, deltaRows, page->columns, page->rows);
+        const int minWidth = snowdesktop::zone_rules::kMinFreeZoneWidth;
+        const int minHeight = snowdesktop::zone_rules::kMinFreeZoneHeight;
+        const int width = std::max(minWidth, zoneDragStartFreeWidth_ + dx);
+        const int height = std::max(minHeight, zoneDragStartFreeHeight_ + dy);
+        zone.freeWidth = width;
+        zone.freeHeight = height;
+        zone.freeOffsetX = zoneDragStartFreeOffsetX_;
+        zone.freeOffsetY = zoneDragStartFreeOffsetY_;
     }
     else
     {
-        zone.gridSpan = zoneDragStartSpan_;
-        zone.gridCell = zoneDragStartCell_;
-        snowdesktop::zone_rules::MoveBy(
-            zone.gridCell.column, zone.gridCell.row,
-            deltaColumns, deltaRows,
-            zone.gridSpan.columns, zone.gridSpan.rows,
-            page->columns, page->rows);
+        zone.freeWidth = zoneDragStartFreeWidth_;
+        zone.freeHeight = zoneDragStartFreeHeight_;
+        zone.freeOffsetX = zoneDragStartFreeOffsetX_ + dx;
+        zone.freeOffsetY = zoneDragStartFreeOffsetY_ + dy;
     }
     zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+    ApplyZoneFreePlacementTransform(zone, page);
     zone.titleBounds = GetZoneTitleRect(zone);
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
@@ -81,7 +77,25 @@ bool DesktopApp::EndZoneGesture(bool commit)
     mouseDownWidgetIndex_ = static_cast<std::size_t>(-1);
     if (GetCapture() == hwnd_) ReleaseCapture();
     if (moved && commit)
+    {
+        // Persist the live pixel geometry so a free-placed zone reopens at the
+        // exact size it was dragged to. The grid cell stays as the anchor the
+        // offsets were computed against.
+        if (zoneIndex < zones_.size())
+        {
+            DesktopZone& zone = zones_[zoneIndex];
+            if (zone.freePosition && !IsRectEmptyRect(zone.bounds))
+            {
+                zone.freeWidth = std::max(
+                    snowdesktop::zone_rules::kMinFreeZoneWidth,
+                    static_cast<int>(zone.bounds.right - zone.bounds.left));
+                zone.freeHeight = std::max(
+                    snowdesktop::zone_rules::kMinFreeZoneHeight,
+                    static_cast<int>(zone.bounds.bottom - zone.bounds.top));
+            }
+        }
         SaveLayoutSlots();
+    }
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
     return zoneIndex < zones_.size();
 }
@@ -347,6 +361,11 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
         AppendMenuW(menu, MF_POPUP,
             reinterpret_cast<UINT_PTR>(glyphMenu), _LW("zone.glyph"));
     }
+    // Zones are free-placed by default now; the menu keeps an explicit way back
+    // to grid alignment (and an indicator of the current mode).
+    AppendMenuW(menu,
+        (zone.freePosition ? (MF_STRING | MF_CHECKED) : MF_STRING),
+        kContextZoneFreePlace, _LW("zone.free_place"));
     if (opacityMenu)
     {
         // Preset steps keep the menu a single click away while still covering
@@ -462,6 +481,9 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     case kContextZoneOpacityFollow:
         SetZonePanelOpacity(zoneIndex,
             snowdesktop::zone_rules::kPanelOpacityFollow);
+        break;
+    case kContextZoneFreePlace:
+        SetZoneFreePlacement(zoneIndex, !zone.freePosition);
         break;
     default:
         if (command >= kContextZoneAccentFirst &&

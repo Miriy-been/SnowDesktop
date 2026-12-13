@@ -1649,5 +1649,7 @@
   "zone.glyph.important": "중요",
   "zone.glyph.none": "아이콘 없음",
   "zone.opacity": "불투명도",
-  "zone.opacity.follow": "색상 따르기"
+  "zone.opacity.follow": "색상 따르기",
+  "zone.free_place": "자유 배치",
+  "zone.snap_grid": "그리드에 맞추기"
 }

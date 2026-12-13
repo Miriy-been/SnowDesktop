@@ -1649,5 +1649,7 @@
   "zone.glyph.important": "Importante",
   "zone.glyph.none": "Sin icono",
   "zone.opacity": "Opacidad",
-  "zone.opacity.follow": "Según el color"
+  "zone.opacity.follow": "Según el color",
+  "zone.free_place": "Colocación libre",
+  "zone.snap_grid": "Ajustar a la cuadrícula"
 }

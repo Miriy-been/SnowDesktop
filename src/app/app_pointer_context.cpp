@@ -954,9 +954,10 @@ void DesktopApp::OnRightButtonUp(LPARAM lp)
         ShowPageDotsContextMenu(screenPt);
     else
     {
-        // Zones sit below icons, so only the panel chrome (title pill or
-        // resize corner) claims the click. The interior falls through to the
-        // normal background menu, which is where "new zone" lives.
+        // The whole panel is a zone menu target, not just the title pill: an
+        // empty area inside a zone opens the zone settings. Icons still win
+        // because the item hit-test above runs first, so right-clicking an icon
+        // keeps its own menu.
         int zonePart = 0;
         const std::size_t zoneIndex = HitTestZone(pt, zonePart);
         if (zoneIndex < zones_.size() && zonePart != 0)

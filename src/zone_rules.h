@@ -152,6 +152,42 @@ constexpr int NormalizeTitleStyle(int value) noexcept
     return std::clamp(value, 0, kTitleStyleCount - 1);
 }
 
+/**
+ * @brief 把一个自由摆放的像素矩形钳制在页面工作区内。
+ *
+ * 与组件自由摆放同一套规则：优先保证整个矩形可见；矩形比工作区还大时
+ * 退化为「左上角留在工作区内」，避免用户完全够不到分区。
+ *
+ * 纯整数接口刻意不用 RECT：本头文件不依赖 Win32，测试可独立链接。
+ *
+ * @param left/top/right/bottom 待钳制的矩形，就地修改。
+ */
+inline void ClampRectToWorkArea(int& left, int& top, int& right, int& bottom,
+    int workLeft, int workTop, int workRight, int workBottom) noexcept
+{
+    const int width = right - left;
+    const int height = bottom - top;
+    if (width <= 0 || height <= 0) return;
+    const int areaWidth = workRight - workLeft;
+    const int areaHeight = workBottom - workTop;
+
+    if (width <= areaWidth)
+        left = std::clamp(left, workLeft, workRight - width);
+    else
+        left = workLeft;
+    if (height <= areaHeight)
+        top = std::clamp(top, workTop, workBottom - height);
+    else
+        top = workTop;
+
+    right = left + width;
+    bottom = top + height;
+}
+
+/** @brief 自由摆放时的最小尺寸（物理像素），避免被拖成不可见的一条线。 */
+inline constexpr int kMinFreeZoneWidth = 60;
+inline constexpr int kMinFreeZoneHeight = 40;
+
 /** 标题胶囊的纵向范围（top / bottom，物理像素）。 */
 struct PillVerticalSpan
 {

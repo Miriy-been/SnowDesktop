@@ -1649,5 +1649,7 @@
   "zone.glyph.important": "重要",
   "zone.glyph.none": "不显示图标",
   "zone.opacity": "面板不透明度",
-  "zone.opacity.follow": "跟随配色"
+  "zone.opacity.follow": "跟随配色",
+  "zone.free_place": "自由摆放",
+  "zone.snap_grid": "对齐到网格"
 }

@@ -1289,19 +1289,31 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
     }
 
     // ── Page zone chrome ───────────────────────────────────
-    // Only the title pill and the bottom-right handle belong to the zone.
+    // The title pill, the resize handle and the panel edge belong to the zone.
     // The panel interior passes through so icons keep their normal behaviour.
     {
         int zonePart = 0;
         const std::size_t zoneIndex = HitTestZone(pt, zonePart);
         if (zoneIndex < zones_.size() && zonePart != 0 &&
-            !zones_[zoneIndex].locked)
+            zonePart != kZoneHitInterior && !zones_[zoneIndex].locked)
         {
+            const DesktopZone& zone = zones_[zoneIndex];
             zoneDragIndex_ = zoneIndex;
             zoneDragPart_ = zonePart;
             zoneDragStartPoint_ = pt;
-            zoneDragStartCell_ = zones_[zoneIndex].gridCell;
-            zoneDragStartSpan_ = zones_[zoneIndex].gridSpan;
+            zoneDragStartCell_ = zone.gridCell;
+            zoneDragStartSpan_ = zone.gridSpan;
+            zoneDragStartFreeOffsetX_ = zone.freeOffsetX;
+            zoneDragStartFreeOffsetY_ = zone.freeOffsetY;
+            // A zone that has never been free-placed starts from its current
+            // grid-derived rectangle, so the first drag keeps its position and
+            // only the delta from here on applies.
+            zoneDragStartFreeWidth_ = zone.freeWidth > 0
+                ? zone.freeWidth
+                : static_cast<int>(zone.bounds.right - zone.bounds.left);
+            zoneDragStartFreeHeight_ = zone.freeHeight > 0
+                ? zone.freeHeight
+                : static_cast<int>(zone.bounds.bottom - zone.bounds.top);
             zoneDragActive_ = true;
             ClearSelection();
             SetCapture(hwnd_);

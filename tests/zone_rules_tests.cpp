@@ -357,6 +357,39 @@ int main()
         Expect(clamped.bottom == 90 + 26, "clamped pill keeps its height");
     }
 
+    // 自由摆放矩形钳制：整个矩形留在工作区内。
+    {
+        int left = -100, top = -50, right = 300, bottom = 200;
+        ClampRectToWorkArea(left, top, right, bottom, 0, 0, 1919, 1079);
+        Expect(left == 0 && top == 0,
+            "off-screen rect clamps to the work area origin");
+        Expect(right - left == 400 && bottom - top == 250,
+            "clamping preserves the rect size");
+
+        int fLeft = 1900, fTop = 1000, fRight = 2200, fBottom = 1200;
+        ClampRectToWorkArea(fLeft, fTop, fRight, fBottom, 0, 0, 1919, 1079);
+        Expect(fRight == 1919 && fBottom == 1079,
+            "rect clamps to the work area far corner");
+        Expect(fLeft == 1919 - 300 && fTop == 1079 - 200,
+            "clamped rect keeps its size against the far corner");
+
+        // 比工作区还大：退化为左上角贴住工作区，仍可被抓到。
+        int hLeft = -500, hTop = -500, hRight = 3000, hBottom = 2000;
+        ClampRectToWorkArea(hLeft, hTop, hRight, hBottom, 0, 0, 1919, 1079);
+        Expect(hLeft == 0 && hTop == 0,
+            "oversized rect anchors at the work area origin");
+
+        // 已经在内部时不动。
+        int iLeft = 100, iTop = 100, iRight = 400, iBottom = 300;
+        ClampRectToWorkArea(iLeft, iTop, iRight, iBottom, 0, 0, 1919, 1079);
+        Expect(iLeft == 100 && iTop == 100,
+            "in-bounds rect is left untouched");
+    }
+
+    // 自由摆放最小尺寸必须为正，避免分区被拖成不可见。
+    Expect(kMinFreeZoneWidth > 0 && kMinFreeZoneHeight > 0,
+        "free placement enforces a positive minimum size");
+
     if (failures != 0)
     {
         std::cerr << failures << " zone rule check(s) failed\n";

@@ -232,6 +232,8 @@ constexpr UINT kContextZoneGlyphClear = 41849;
 constexpr UINT kContextZoneOpacityFollow = 41850;
 constexpr UINT kContextZoneOpacityFirst = 41851;
 constexpr UINT kContextZoneOpacityLast = 41856;
+// 分区自由摆放开关：在自由摆放与网格对齐之间切换。
+constexpr UINT kContextZoneFreePlace = 41857;
 constexpr UINT kContextCollectFirst = 41560;
 constexpr UINT kContextCollectLast  = 41590;
 // 分页圆点指示器右键菜单（收集区段与 Lua 组件菜单区段之间的空档）

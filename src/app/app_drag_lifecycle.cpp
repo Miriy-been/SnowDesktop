@@ -664,7 +664,13 @@ void DesktopApp::CancelPointerPressWithoutCaptureRelease()
         DesktopZone& zone = zones_[zoneDragIndex_];
         zone.gridCell = zoneDragStartCell_;
         zone.gridSpan = zoneDragStartSpan_;
+        zone.freeOffsetX = zoneDragStartFreeOffsetX_;
+        zone.freeOffsetY = zoneDragStartFreeOffsetY_;
+        zone.freeWidth = zoneDragStartFreeWidth_;
+        zone.freeHeight = zoneDragStartFreeHeight_;
         zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+        if (const GridPage* page = FindGridPage(gridPages_, zone.pageId))
+            ApplyZoneFreePlacementTransform(zone, page);
         zone.titleBounds = GetZoneTitleRect(zone);
     }
     zoneDragActive_ = false;

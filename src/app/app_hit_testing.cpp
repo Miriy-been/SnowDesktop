@@ -24,6 +24,18 @@ bool DesktopApp::UpdateWidgetHandleCursor(POINT point)
             }
         if (hit == WidgetHit::ResizeHandle) cursor = IDC_SIZENWSE;
         else if (hit == WidgetHit::MoveHandle) cursor = IDC_SIZEALL;
+        // Zones use the same two cursors as widgets so the resize affordance
+        // reads identically across the desktop.
+        if (!cursor && !dragSession_.IsActive())
+        {
+            int zonePart = 0;
+            const std::size_t zoneIndex = HitTestZone(point, zonePart);
+            if (zoneIndex < zones_.size() && !zones_[zoneIndex].locked)
+            {
+                if (zonePart == 2) cursor = IDC_SIZENWSE;
+                else if (zonePart == 1) cursor = IDC_SIZEALL;
+            }
+        }
     }
     if (!cursor) return false;
     SetCursor(LoadCursorW(nullptr, cursor));

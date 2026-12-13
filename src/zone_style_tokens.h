@@ -127,8 +127,6 @@ struct PanelToken
 inline constexpr float kPanelInsetCu = 3.0f;
 /** 右下手柄命中边长（CU）。 */
 inline constexpr float kResizeHandleCu = 24.0f;
-/** 上边缘抓取带高度（CU）。 */
-inline constexpr float kEdgeBandCu = 10.0f;
 
 /** 令牌数组长度：索引 0 占位，1..4 为四种材质。 */
 inline constexpr std::size_t kMaterialCount = 5;

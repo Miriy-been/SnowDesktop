@@ -1649,5 +1649,7 @@
   "zone.glyph.important": "Wichtig",
   "zone.glyph.none": "Kein Symbol",
   "zone.opacity": "Deckkraft",
-  "zone.opacity.follow": "Wie Farbe"
+  "zone.opacity.follow": "Wie Farbe",
+  "zone.free_place": "Frei platzieren",
+  "zone.snap_grid": "Am Raster ausrichten"
 }

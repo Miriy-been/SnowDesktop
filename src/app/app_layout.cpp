@@ -644,6 +644,11 @@ void DesktopApp::LoadLayoutSlots()
         zone.titleStyle = snowdesktop::zone_rules::NormalizeTitleStyle(
             saved.titleStyle);
         zone.locked = saved.locked;
+        zone.freePosition = saved.freePosition;
+        zone.freeOffsetX = saved.freeOffsetX;
+        zone.freeOffsetY = saved.freeOffsetY;
+        zone.freeWidth = saved.freeWidth;
+        zone.freeHeight = saved.freeHeight;
         RememberSavedPageId(zone.pageId);
         zones_.push_back(std::move(zone));
     }
@@ -1129,6 +1134,12 @@ bool DesktopApp::SaveLayoutSlots()
              << ", \"panelOpacity\": " << zone.panelOpacity
              << ", \"titleStyle\": " << zone.titleStyle
              << ", \"locked\": " << (zone.locked ? "true" : "false")
+             << ", \"freePosition\": "
+             << (zone.freePosition ? "true" : "false")
+             << ", \"freeOffsetX\": " << zone.freeOffsetX
+             << ", \"freeOffsetY\": " << zone.freeOffsetY
+             << ", \"freeWidth\": " << zone.freeWidth
+             << ", \"freeHeight\": " << zone.freeHeight
              << " }";
         file << (i + 1 == zones_.size() ? "\n" : ",\n");
     }

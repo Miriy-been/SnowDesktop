@@ -1649,5 +1649,7 @@
   "zone.glyph.important": "重要",
   "zone.glyph.none": "アイコンなし",
   "zone.opacity": "不透明度",
-  "zone.opacity.follow": "カラーに合わせる"
+  "zone.opacity.follow": "カラーに合わせる",
+  "zone.free_place": "自由配置",
+  "zone.snap_grid": "グリッドに揃える"
 }
