@@ -1290,7 +1290,8 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
 
     // ── Page zone chrome ───────────────────────────────────
     // The title pill, the resize handle and the panel edge belong to the zone.
-    // The panel interior passes through so icons keep their normal behaviour.
+    // The panel interior is handled after the icon hit-test: it drags the zone
+    // only where no icon sits, so icons keep their normal press behaviour.
     {
         int zonePart = 0;
         const std::size_t zoneIndex = HitTestZone(pt, zonePart);
@@ -1325,6 +1326,41 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
     // ── Desktop icon hit-test ───────────────────────────────
     DesktopIcon* hit = HitTestIcon(pt);
     mouseDownHit_ = hit;
+
+    // ── Zone panel body ────────────────────────────────────
+    // The whole panel moves the zone, not just the pill. Icons still win: a
+    // press on an icon inside the zone drags that icon, so a zone never swallows
+    // a click meant for the file sitting on it.
+    if (!hit && !ctrl)
+    {
+        int zonePart = 0;
+        const std::size_t zoneIndex = HitTestZone(pt, zonePart);
+        if (zoneIndex < zones_.size() &&
+            zonePart == kZoneHitInterior && !zones_[zoneIndex].locked)
+        {
+            const DesktopZone& zone = zones_[zoneIndex];
+            zoneDragIndex_ = zoneIndex;
+            zoneDragPart_ = 1;
+            zoneDragStartPoint_ = pt;
+            zoneDragStartCell_ = zone.gridCell;
+            zoneDragStartSpan_ = zone.gridSpan;
+            zoneDragStartFreeOffsetX_ = zone.freeOffsetX;
+            zoneDragStartFreeOffsetY_ = zone.freeOffsetY;
+            zoneDragStartFreeWidth_ = zone.freeWidth > 0
+                ? zone.freeWidth
+                : static_cast<int>(zone.bounds.right - zone.bounds.left);
+            zoneDragStartFreeHeight_ = zone.freeHeight > 0
+                ? zone.freeHeight
+                : static_cast<int>(zone.bounds.bottom - zone.bounds.top);
+            zoneDragActive_ = true;
+            // Pressing the empty part of a panel is still a click on the
+            // desktop: drop any previous icon or widget selection.
+            ClearSelection();
+            SetCapture(hwnd_);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+    }
 
     // Defocus search when clicking on desktop area
     if (hit || mouseDownWidgetIndex_ == static_cast<size_t>(-1))
