@@ -121,19 +121,29 @@ int main()
     Expect(!BelongsToPage(L"page-1", L"page-2"), "different page id does not belong");
     Expect(!BelongsToPage(L"", L""), "empty page id never belongs");
 
-    // 归属判定要求物品整体落在分区内，跨边缘不算。
-    Expect(AreaFitsZone(2, 3, 4, 2, 2, 3, 1, 1),
-        "item at zone origin fits");
-    Expect(AreaFitsZone(2, 3, 4, 2, 4, 4, 2, 1),
-        "item flush with zone bottom-right fits");
-    Expect(!AreaFitsZone(2, 3, 4, 2, 5, 3, 2, 1),
-        "item overflowing right edge does not fit");
-    Expect(!AreaFitsZone(2, 3, 4, 2, 2, 4, 1, 2),
-        "item overflowing bottom edge does not fit");
-    Expect(!AreaFitsZone(2, 3, 4, 2, 1, 3, 1, 1),
-        "item left of zone does not fit");
-    Expect(!AreaFitsZone(2, 3, 0, 2, 2, 3, 1, 1),
-        "zero-width zone never fits");
+    // 归属判定按像素矩形：整体被面板覆盖才算，跨边缘不算。
+    Expect(RectFitsWithin(100, 100, 160, 180, 80, 80, 400, 400),
+        "item fully inside the panel belongs");
+    Expect(RectFitsWithin(80, 80, 400, 400, 80, 80, 400, 400),
+        "item flush with the panel edge belongs");
+    Expect(!RectFitsWithin(70, 100, 160, 180, 80, 80, 400, 400),
+        "item crossing the left edge does not belong");
+    Expect(!RectFitsWithin(100, 100, 410, 180, 80, 80, 400, 400),
+        "item crossing the right edge does not belong");
+    Expect(!RectFitsWithin(100, 100, 160, 180, 400, 400, 80, 80),
+        "invalid panel rect never contains");
+    Expect(!RectFitsWithin(100, 100, 160, 180, 200, 200, 300, 300),
+        "disjoint rect does not belong");
+
+    // 分区带图标整体平移时的位移夹取：分两向各自夹取，且不翻转。
+    Expect(ClampShiftToRange(20, 100, 200, 0, 300) == 20,
+        "shift within range passes unchanged");
+    Expect(ClampShiftToRange(500, 100, 200, 0, 300) == 100,
+        "shift past the right edge clamps to the limit");
+    Expect(ClampShiftToRange(-500, 100, 200, 0, 300) == -100,
+        "shift past the left edge clamps to the limit");
+    Expect(ClampShiftToRange(30, 100, 200, 300, 0) == 0,
+        "empty allowed range never moves");
 
     // 分区内局部索引是列优先，与槽位读取顺序一致。
     {

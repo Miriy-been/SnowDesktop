@@ -307,20 +307,45 @@ constexpr bool ContainsCell(int zoneColumn, int zoneRow, int zoneSpanColumns,
 }
 
 /**
- * @brief 判断一个区域是否完全落在分区矩形之内（归属判定）。
+ * @brief 判断一个像素矩形是否完全落在分区面板矩形之内（归属判定）。
  *
- * 只有整体被分区覆盖的物品才归属该分区；跨在分区边缘上的物品不算，
- * 这样拖动它离开或部分离开分区时会自然脱离归属，不需要额外的解绑动作。
+ * 归属按肉眼可见的结果判定：图标整体被面板覆盖才算归属，跨在面板边缘
+ * 上的不算。使用像素矩形而非网格格，是因为分区可以自由摆放，面板未必
+ * 与它所在的网格格重合；只有和用户看到的框一致，「拖进分区」才算真正
+ * 加入。跨在边缘上时不算归属，拖出去也就自然脱离，不需要解绑动作。
  */
-constexpr bool AreaFitsZone(int zoneColumn, int zoneRow, int zoneSpanColumns,
-    int zoneSpanRows, int column, int row, int spanColumns,
-    int spanRows) noexcept
+constexpr bool RectFitsWithin(int itemLeft, int itemTop, int itemRight,
+    int itemBottom, int zoneLeft, int zoneTop, int zoneRight,
+    int zoneBottom) noexcept
 {
-    if (zoneSpanColumns < 1 || zoneSpanRows < 1) return false;
-    if (spanColumns < 1 || spanRows < 1) return false;
-    return column >= zoneColumn && row >= zoneRow &&
-        column + spanColumns <= zoneColumn + zoneSpanColumns &&
-        row + spanRows <= zoneRow + zoneSpanRows;
+    if (itemRight <= itemLeft || itemBottom <= itemTop) return false;
+    if (zoneRight <= zoneLeft || zoneBottom <= zoneTop) return false;
+    return itemLeft >= zoneLeft && itemTop >= zoneTop &&
+        itemRight <= zoneRight && itemBottom <= zoneBottom;
+}
+
+/**
+ * @brief 把一组图标整体平移后仍留在页面内所需的最大像素位移。
+ *
+ * 分区拖动时成员图标跟着像素平移。面板本身由 ClampRectToWorkArea 夹在
+ * 工作区内，图标则必须留在页面网格范围内；两者取更严格的边界，才不会
+ * 出现「框停住了、图标还在走」或者「图标被推出屏幕」。
+ *
+ * @param offset 期望位移（正为右下）。
+ * @param minLeft 成员矩形左边缘的最小值（即当前允许的最左位置）。
+ * @param maxRight 成员矩形右边缘的最大值。
+ * @param minTop / maxBottom 纵向的对应边界。
+ * @param zoneLeft/... 成员矩形的当前包围盒。
+ */
+constexpr int ClampShiftToRange(int offset, int currentMin, int currentMax,
+    int allowedMin, int allowedMax) noexcept
+{
+    const int lower = allowedMin - currentMin;
+    const int upper = allowedMax - currentMax;
+    if (lower > upper) return 0;
+    if (offset < lower) return lower;
+    if (offset > upper) return upper;
+    return offset;
 }
 
 /**

@@ -2205,11 +2205,35 @@ private:
     static constexpr int kZoneHitInterior = 3;
     /** @brief 把归属该分区的图标紧凑排列到分区左上角。 */
     bool CompactZoneItems(std::size_t zoneIndex);
+    /**
+     * @brief 把分区内图标整体平移给定像素，返回实际位移。
+     *
+     * 图标仍以网格格为准，只在此基础上叠加像素偏移，因此分区可以像组件
+     * 一样像素级自由移动，框和图标始终同步，不会一格格跳。
+     */
+    POINT ShiftZoneMembersBy(std::size_t zoneIndex, int dx, int dy);
+    /** @brief 采样分区内图标在拖动开始时的网格位与像素偏移。 */
+    void CaptureZoneDragMembers(std::size_t zoneIndex);
+    /**
+     * @brief 让分区内图标避开标题胶囊，保持标题与图标之间清晰的距离。
+     *
+     * 胶囊默认跨骑面板上边缘，下沿会压进面板；成员图标若顶到胶囊就向下
+     * 让位到「胶囊下沿 + contentGap」。只下压、不上提，重复调用幂等。
+     */
+    void ApplyZoneContentInset();
+    /** @brief 计算单个成员的标题让位量（像素），无标题或非成员返回 0。 */
+    int ComputeZoneContentInset(const DesktopItem& item) const;
     /** @brief 仅在内存中重算分区矩形（不重建容器）。 */
     void LayoutZones();
     /** @brief 把自由摆放的像素偏移与尺寸叠加到分区矩形上。 */
     void ApplyZoneFreePlacementTransform(DesktopZone& zone,
         const GridPage* page) const;
+    /** @brief 把自由摆放的像素偏移叠加到桌面图标矩形上。 */
+    void ApplyItemFreePlacementTransform(DesktopItem& item) const;
+    /** @brief 图标不受分区让位影响的基础矩形：网格矩形 + 像素偏移。 */
+    RECT GetItemBaseRect(const DesktopItem& item) const;
+    /** @brief 清除图标的像素偏移并重建其矩形（独立落位后调用）。 */
+    void ResetItemPixelOffset(DesktopItem& item) const;
     /** @brief 按几何关系重新推导图标的分区归属（不落盘）。 */
     void RefreshZoneMembership();
     /** @brief 绘制所有分区面板与标题胶囊（在图标之下）。 */
@@ -2264,6 +2288,10 @@ private:
     int zoneDragStartFreeHeight_ = 0;
     bool zoneDragActive_ = false;
     bool zoneDragMoved_ = false;
+    /** 拖动开始时归属该分区的图标（下标 + 起始网格位 + 起始像素偏移）。 */
+    std::vector<std::size_t> zoneDragMemberIndexes_;
+    std::vector<GridCell> zoneDragMemberStartCells_;
+    std::vector<POINT> zoneDragMemberStartOffsets_;
     /** @brief 当前指针所在分区索引（仅用于悬停缩放角重绘）。 */
     std::size_t zoneHoverIndex_ = static_cast<std::size_t>(-1);
     /** @brief 分析按页面 ID 调整网格时会被重新安置的内容。 */

@@ -310,6 +310,86 @@ void DesktopApp::ApplyZoneFreePlacementTransform(DesktopZone& zone,
  * 分区可以互相重叠。重叠时取面积最小的那个，让「小分区套在大分区里」
  * 的用法表现符合直觉。
  */
+RECT DesktopApp::GetItemBaseRect(const DesktopItem& item) const
+{
+    RECT rect = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
+    if (IsRectEmptyRect(rect)) return rect;
+    rect.left += item.freeOffsetX;
+    rect.right += item.freeOffsetX;
+    rect.top += item.freeOffsetY;
+    rect.bottom += item.freeOffsetY;
+    return rect;
+}
+
+void DesktopApp::ResetItemPixelOffset(DesktopItem& item) const
+{
+    if (item.freeOffsetX == 0 && item.freeOffsetY == 0) return;
+    item.freeOffsetX = 0;
+    item.freeOffsetY = 0;
+    item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
+    ApplyItemFreePlacementTransform(item);
+}
+
+void DesktopApp::ApplyItemFreePlacementTransform(DesktopItem& item) const
+{
+    if (IsRectEmptyRect(item.bounds)) return;
+    item.bounds.left += item.freeOffsetX;
+    item.bounds.right += item.freeOffsetX;
+    item.bounds.top += item.freeOffsetY + item.zoneInsetY;
+    item.bounds.bottom += item.freeOffsetY + item.zoneInsetY;
+}
+
+void DesktopApp::ApplyZoneContentInset()
+{
+    // The pill straddles the panel's top edge by default, so its lower half
+    // sits inside the panel. Without this pass the first row of icons would be
+    // pushed against (or under) the pill and the title would look glued to the
+    // content. Members are pushed down to "pill bottom + contentGap"; the offset
+    // is derived fresh on every layout, so an icon that leaves the zone falls
+    // straight back onto its own grid cell.
+    for (auto& item : items_)
+    {
+        int inset = 0;
+        if (!item.name.empty() && !item.zoneId.empty())
+            inset = ComputeZoneContentInset(item);
+        item.zoneInsetY = inset;
+        // Always rebuild the visible rect from the offset-only base. That
+        // makes this pass idempotent no matter how many times a layout runs
+        // and keeps the inset from feeding back into membership.
+        RECT base = GetItemBaseRect(item);
+        if (IsRectEmptyRect(base)) continue;
+        item.bounds = base;
+        item.bounds.top += inset;
+        item.bounds.bottom += inset;
+    }
+}
+
+int DesktopApp::ComputeZoneContentInset(const DesktopItem& item) const
+{
+    const auto& titleToken = snowdesktop::zone_style::Current().title;
+    const auto zone = std::find_if(zones_.begin(), zones_.end(),
+        [&](const DesktopZone& candidate) {
+            return candidate.id == item.zoneId;
+        });
+    if (zone == zones_.end() || zone->titleStyle == 2 ||
+        IsRectEmptyRect(zone->titleBounds))
+        return 0;
+    const GridPage* page = FindGridPage(gridPages_, zone->pageId);
+    const float scale = page ? GetGridPageCuScale(*page) : 1.0f;
+    const int gap = std::max(0, static_cast<int>(
+        std::lround(titleToken.contentGap * scale)));
+    const RECT base = GetItemBaseRect(item);
+    const int contentTop = static_cast<int>(zone->titleBounds.bottom) + gap;
+    int inset = contentTop - static_cast<int>(base.top);
+    if (inset <= 0) return 0;
+    // Never push a member out through the bottom edge: a short zone keeps its
+    // icons inside even if that means less breathing room under the pill.
+    const int room = static_cast<int>(zone->bounds.bottom) -
+        static_cast<int>(base.bottom);
+    if (room < inset) inset = std::max(0, room);
+    return inset;
+}
+
 void DesktopApp::RefreshZoneMembership()
 {
     for (auto& item : items_)
@@ -318,19 +398,32 @@ void DesktopApp::RefreshZoneMembership()
         if (item.name.empty()) continue;
         if (item.gridCell.pageId.empty()) continue;
         if (IsItemInAnyWidget(item)) continue;
+        const RECT base = GetItemBaseRect(item);
+        if (IsRectEmptyRect(base)) continue;
 
         const DesktopZone* owner = nullptr;
-        int ownerArea = 0;
+        long long ownerArea = 0;
         for (const auto& zone : zones_)
         {
             if (zone.gridCell.pageId != item.gridCell.pageId) continue;
-            if (!snowdesktop::zone_rules::AreaFitsZone(
-                    zone.gridCell.column, zone.gridCell.row,
-                    zone.gridSpan.columns, zone.gridSpan.rows,
-                    item.gridCell.column, item.gridCell.row,
-                    item.gridSpan.columns, item.gridSpan.rows))
+            if (IsRectEmptyRect(zone.bounds)) continue;
+            // 按像素矩形判定，和用户看到的框一致：分区可以自由摆放，面板
+            // 未必与它所在的网格格重合，按格判定会出现「看着在里面、其实
+            // 没有归属」的错位。判定用不含标题让位的基础矩形，否则图标被
+            // 下压后可能掉出面板底部，在归属与让位之间来回振荡。
+            if (!snowdesktop::zone_rules::RectFitsWithin(
+                    static_cast<int>(base.left),
+                    static_cast<int>(base.top),
+                    static_cast<int>(base.right),
+                    static_cast<int>(base.bottom),
+                    static_cast<int>(zone.bounds.left),
+                    static_cast<int>(zone.bounds.top),
+                    static_cast<int>(zone.bounds.right),
+                    static_cast<int>(zone.bounds.bottom)))
                 continue;
-            const int area = zone.gridSpan.columns * zone.gridSpan.rows;
+            const long long area =
+                static_cast<long long>(zone.bounds.right - zone.bounds.left) *
+                static_cast<long long>(zone.bounds.bottom - zone.bounds.top);
             if (owner == nullptr || area < ownerArea)
             {
                 owner = &zone;
@@ -339,7 +432,96 @@ void DesktopApp::RefreshZoneMembership()
         }
         if (owner != nullptr)
             item.zoneId = owner->id;
+        else if (item.freeOffsetX != 0 || item.freeOffsetY != 0)
+        {
+            // Leaving a zone drops the carry offset: the icon returns to its
+            // own grid cell instead of hovering between cells.
+            item.freeOffsetX = 0;
+            item.freeOffsetY = 0;
+        }
     }
+    ApplyZoneContentInset();
+}
+
+void DesktopApp::CaptureZoneDragMembers(std::size_t zoneIndex)
+{
+    zoneDragMemberIndexes_.clear();
+    zoneDragMemberStartCells_.clear();
+    zoneDragMemberStartOffsets_.clear();
+    if (zoneIndex >= zones_.size()) return;
+    const DesktopZone& zone = zones_[zoneIndex];
+    for (std::size_t index = 0; index < items_.size(); ++index)
+    {
+        const auto& item = items_[index];
+        if (item.name.empty() || item.zoneId != zone.id) continue;
+        zoneDragMemberIndexes_.push_back(index);
+        zoneDragMemberStartCells_.push_back(item.gridCell);
+        zoneDragMemberStartOffsets_.push_back(
+            POINT{ item.freeOffsetX, item.freeOffsetY });
+    }
+}
+
+POINT DesktopApp::ShiftZoneMembersBy(std::size_t zoneIndex, int dx, int dy)
+{
+    if (zoneIndex >= zones_.size()) return POINT{0, 0};
+    if (zoneDragMemberIndexes_.empty()) return POINT{0, 0};
+    if (zoneDragMemberIndexes_.size() != zoneDragMemberStartCells_.size() ||
+        zoneDragMemberIndexes_.size() != zoneDragMemberStartOffsets_.size())
+        return POINT{0, 0};
+    const GridPage* page = FindGridPage(gridPages_, zones_[zoneIndex].pageId);
+    if (!page) return POINT{0, 0};
+
+    // Icons must stay inside the page work area. Clamp the requested shift by
+    // the union of the members' start rects so no icon is pushed off screen;
+    // the panel is clamped by the same delta, so frame and icons stop together.
+    RECT area{};
+    bool first = true;
+    for (std::size_t i = 0; i < zoneDragMemberIndexes_.size(); ++i)
+    {
+        const std::size_t itemIndex = zoneDragMemberIndexes_[i];
+        if (itemIndex >= items_.size()) return POINT{0, 0};
+        RECT rect = GetGridRect(gridPages_, zoneDragMemberStartCells_[i],
+            items_[itemIndex].gridSpan);
+        rect.left += zoneDragMemberStartOffsets_[i].x;
+        rect.right += zoneDragMemberStartOffsets_[i].x;
+        const int inset = items_[itemIndex].zoneInsetY;
+        rect.top += zoneDragMemberStartOffsets_[i].y + inset;
+        rect.bottom += zoneDragMemberStartOffsets_[i].y + inset;
+        if (first)
+        {
+            area = rect;
+            first = false;
+            continue;
+        }
+        area.left = std::min(area.left, rect.left);
+        area.top = std::min(area.top, rect.top);
+        area.right = std::max(area.right, rect.right);
+        area.bottom = std::max(area.bottom, rect.bottom);
+    }
+    if (first) return POINT{0, 0};
+
+    const int shiftX = snowdesktop::zone_rules::ClampShiftToRange(dx,
+        static_cast<int>(area.left), static_cast<int>(area.right),
+        static_cast<int>(page->workArea.left),
+        static_cast<int>(page->workArea.right));
+    const int shiftY = snowdesktop::zone_rules::ClampShiftToRange(dy,
+        static_cast<int>(area.top), static_cast<int>(area.bottom),
+        static_cast<int>(page->workArea.top),
+        static_cast<int>(page->workArea.bottom));
+
+    for (std::size_t i = 0; i < zoneDragMemberIndexes_.size(); ++i)
+    {
+        const std::size_t itemIndex = zoneDragMemberIndexes_[i];
+        DesktopItem& item = items_[itemIndex];
+        // 网格位保持不动，只改像素偏移：图标仍占原格，收纳、拖放、整理
+        // 的既有逻辑不受影响，但画面可以跟着分区一起像素级平移。
+        item.gridCell = zoneDragMemberStartCells_[i];
+        item.freeOffsetX = zoneDragMemberStartOffsets_[i].x + shiftX;
+        item.freeOffsetY = zoneDragMemberStartOffsets_[i].y + shiftY;
+        item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
+        ApplyItemFreePlacementTransform(item);
+    }
+    return POINT{ shiftX, shiftY };
 }
 
 std::size_t DesktopApp::HitTestZone(POINT point, int& part) const
@@ -481,6 +663,9 @@ bool DesktopApp::SetZoneTitleStyle(std::size_t zoneIndex, int titleStyle)
     zones_[zoneIndex].titleStyle =
         snowdesktop::zone_rules::NormalizeTitleStyle(titleStyle);
     zones_[zoneIndex].titleBounds = GetZoneTitleRect(zones_[zoneIndex]);
+    // Title styles place the pill differently, so the content inset must be
+    // recomputed before the next paint.
+    RefreshZoneMembership();
     SaveLayoutSlots();
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);

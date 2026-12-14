@@ -115,6 +115,7 @@ void DesktopApp::SortIconsByName(bool ascending)
         {
             items_[placement.index].gridCell = placement.cell;
             items_[placement.index].slot = SlotFromCell(gridPages_, placement.cell);
+            ResetItemPixelOffset(items_[placement.index]);
         }
     };
 

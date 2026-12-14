@@ -280,7 +280,11 @@ bool DecodeItems(const JsonValue& root, Document& document,
             !ReadInteger(object, "w", path + ".w",
                 record.width, error) ||
             !ReadInteger(object, "h", path + ".h",
-                record.height, error))
+                record.height, error) ||
+            !ReadInteger(object, "freeOffsetX", path + ".freeOffsetX",
+                record.freeOffsetX, error) ||
+            !ReadInteger(object, "freeOffsetY", path + ".freeOffsetY",
+                record.freeOffsetY, error))
         {
             return false;
         }

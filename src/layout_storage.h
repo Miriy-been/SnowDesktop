@@ -29,6 +29,9 @@ struct ItemRecord
     int width = 1;
     int height = 1;
     std::optional<LargeIconConfig> largeIcon;
+    // 自由摆放像素偏移；缺省 0 时行为与旧版本完全一致。
+    int freeOffsetX = 0;
+    int freeOffsetY = 0;
 };
 
 struct WidgetRecord

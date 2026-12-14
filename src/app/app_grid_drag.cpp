@@ -546,6 +546,7 @@ void DesktopApp::ResolveDesktopInsertionCollisions(
             {
                 item.gridCell = freeCell;
                 item.slot = SlotFromCell(gridPages_, freeCell);
+                ResetItemPixelOffset(item);
                 MarkGridArea(usedSlots, freeCell, span);
             }
             else
@@ -569,6 +570,7 @@ void DesktopApp::MoveSelectedItemsToCell(GridCell targetCell)
     {
         items_[move.index].gridCell = move.cell;
         items_[move.index].slot = SlotFromCell(gridPages_, move.cell);
+        ResetItemPixelOffset(items_[move.index]);
     }
     LayoutItems();
     SaveLayoutSlots();
@@ -701,6 +703,7 @@ void DesktopApp::MoveCategoryItemsToPage(const std::wstring& categoryId,
             {
                 item.gridCell = candidate;
                 item.slot = SlotFromCell(gridPages_, candidate);
+                ResetItemPixelOffset(item);
                 MarkGridArea(usedSlots, candidate, span);
                 nextSlot = slot + 1;
                 placed = true;

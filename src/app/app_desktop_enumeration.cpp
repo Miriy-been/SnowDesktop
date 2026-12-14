@@ -234,6 +234,8 @@ void DesktopApp::LoadDesktopItems(snowdesktop::shell_refresh::Snapshot* snapshot
                 item.gridCell = known->second.cell;
                 item.gridSpan = known->second.span;
                 item.largeIcon = known->second.largeIcon;
+                item.freeOffsetX = known->second.freeOffsetX;
+                item.freeOffsetY = known->second.freeOffsetY;
                 item.slot = SlotFromCell(gridPages_, item.gridCell);
             }
         }

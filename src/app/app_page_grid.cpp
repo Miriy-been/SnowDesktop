@@ -638,6 +638,7 @@ void DesktopApp::PreviewIconSpacing(float value)
         if (item.name.empty()) continue;
         item.bounds = GetGridRect(
             gridPages_, item.gridCell, item.gridSpan);
+        ApplyItemFreePlacementTransform(item);
     }
     for (auto& widget : widgets_)
     {
@@ -708,6 +709,7 @@ void DesktopApp::PreviewItemIconSize(float value)
         if (item.name.empty()) continue;
         item.bounds = GetGridRect(
             gridPages_, item.gridCell, item.gridSpan);
+        ApplyItemFreePlacementTransform(item);
     }
     for (auto& widget : widgets_)
     {
