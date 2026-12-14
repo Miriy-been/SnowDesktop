@@ -673,25 +673,6 @@ void DesktopApp::CancelPointerPressWithoutCaptureRelease()
             ApplyZoneFreePlacementTransform(zone, page);
         zone.titleBounds = GetZoneTitleRect(zone);
     }
-    // Icons that were dragged along with the zone must go back too, otherwise
-    // the aborted gesture would leave the frame behind while silently keeping
-    // the files at their halfway cells.
-    if (zoneDragMemberIndexes_.size() == zoneDragMemberStartCells_.size())
-    {
-        for (std::size_t i = 0; i < zoneDragMemberIndexes_.size(); ++i)
-        {
-            const std::size_t itemIndex = zoneDragMemberIndexes_[i];
-            if (itemIndex >= items_.size()) continue;
-            DesktopItem& item = items_[itemIndex];
-            item.gridCell = zoneDragMemberStartCells_[i];
-            item.slot = SlotFromCell(gridPages_, item.gridCell);
-            item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
-        }
-    }
-    zoneDragMemberIndexes_.clear();
-    zoneDragMemberStartCells_.clear();
-    zoneDragPitchX_ = 0;
-    zoneDragPitchY_ = 0;
     zoneDragActive_ = false;
     zoneDragMoved_ = false;
     zoneDragIndex_ = static_cast<std::size_t>(-1);

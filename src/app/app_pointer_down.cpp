@@ -1290,8 +1290,7 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
 
     // ── Page zone chrome ───────────────────────────────────
     // The title pill, the resize handle and the panel edge belong to the zone.
-    // The panel interior is handled further down: it drags the zone only where
-    // no icon sits, so icons keep their normal press behaviour.
+    // The panel interior passes through so icons keep their normal behaviour.
     {
         int zonePart = 0;
         const std::size_t zoneIndex = HitTestZone(pt, zonePart);
@@ -1316,10 +1315,6 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
                 ? zone.freeHeight
                 : static_cast<int>(zone.bounds.bottom - zone.bounds.top);
             zoneDragActive_ = true;
-            CaptureZoneDragMembers(zoneIndex);
-            // Pressing the empty part of a panel is still a click on the
-            // desktop: drop any icon or widget selection, exactly like pressing
-            // bare wallpaper used to do before the panel became draggable.
             ClearSelection();
             SetCapture(hwnd_);
             InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1330,40 +1325,6 @@ void DesktopApp::OnLeftButtonDown(WPARAM wp, LPARAM lp)
     // ── Desktop icon hit-test ───────────────────────────────
     DesktopIcon* hit = HitTestIcon(pt);
     mouseDownHit_ = hit;
-
-    // ── Zone panel body ────────────────────────────────────
-    // The whole panel is a move handle, not just the title pill. Icons still
-    // win: pressing an icon inside a zone keeps dragging that icon, so a zone
-    // never swallows a click meant for the file sitting on it.
-    if (!hit && !ctrl)
-    {
-        int zonePart = 0;
-        const std::size_t zoneIndex = HitTestZone(pt, zonePart);
-        if (zoneIndex < zones_.size() && zonePart == kZoneHitInterior &&
-            !zones_[zoneIndex].locked)
-        {
-            const DesktopZone& zone = zones_[zoneIndex];
-            zoneDragIndex_ = zoneIndex;
-            zoneDragPart_ = 1;
-            zoneDragStartPoint_ = pt;
-            zoneDragStartCell_ = zone.gridCell;
-            zoneDragStartSpan_ = zone.gridSpan;
-            zoneDragStartFreeOffsetX_ = zone.freeOffsetX;
-            zoneDragStartFreeOffsetY_ = zone.freeOffsetY;
-            zoneDragStartFreeWidth_ = zone.freeWidth > 0
-                ? zone.freeWidth
-                : static_cast<int>(zone.bounds.right - zone.bounds.left);
-            zoneDragStartFreeHeight_ = zone.freeHeight > 0
-                ? zone.freeHeight
-                : static_cast<int>(zone.bounds.bottom - zone.bounds.top);
-            zoneDragActive_ = true;
-            CaptureZoneDragMembers(zoneIndex);
-            ClearSelection();
-            SetCapture(hwnd_);
-            InvalidateRect(hwnd_, nullptr, FALSE);
-            return;
-        }
-    }
 
     // Defocus search when clicking on desktop area
     if (hit || mouseDownWidgetIndex_ == static_cast<size_t>(-1))
