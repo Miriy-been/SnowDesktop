@@ -2248,8 +2248,10 @@ private:
     bool EndZoneGesture(bool commit);
     /** @brief 在指定屏幕坐标显示分区右键菜单。 */
     void ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex);
-    /** @brief 在指定屏幕坐标显示“新建分区”菜单（按当前页建）。 */
-    void ShowZoneCreateMenu(POINT screenPoint);
+    /** @brief 构建“新建分区”二级菜单：与「新建」共用 ShowModernMenu 的悬停子菜单样式。 */
+    HMENU BuildZoneCreateSubmenu();
+    /** @brief 按选中的预设命令在指定屏幕位置新建分区。 */
+    bool CreateZonePresetFromCommand(POINT screenPoint, UINT command);
     /** @brief 开始编辑分区标题（复用原生重命名编辑框）。 */
     void BeginZoneRename(std::size_t zoneIndex);
     // 分区手势状态（拖动标题/边框 = 移动，右下手柄 = 缩放）。

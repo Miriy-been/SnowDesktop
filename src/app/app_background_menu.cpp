@@ -1818,13 +1818,25 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
     };
 
     AppendMenuW(menu, MF_STRING, kContextPageAdd, _LW("app.menu.add_page"));
-    AppendMenuW(menu, MF_STRING, kContextZoneCreate, _LW("zone.create"));
+    // 「新建分区」与「新建」一样是真正的级联子菜单：悬停展开，样式与收起
+    // 行为都由 ShowModernMenu 统一处理，不再点击后另开一个独立菜单。
+    HMENU zoneCreateSubmenu = BuildZoneCreateSubmenu();
+    if (zoneCreateSubmenu)
+    {
+        AppendMenuW(menu, MF_POPUP,
+            reinterpret_cast<UINT_PTR>(zoneCreateSubmenu), _LW("zone.create"));
+        SetMenuItemIcon(menu,
+            reinterpret_cast<UINT_PTR>(zoneCreateSubmenu),
+            snowdesktop::menu_fluent_glyphs::kCompactGrid,
+            MenuIconFont::FluentRegular);
+    }
+    else
+    {
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, kContextZoneCreate,
+            _LW("zone.create"));
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kContextSettingsCommand, _LW("app.menu.settings"));
-
-    SetMenuItemIcon(menu, kContextZoneCreate,
-        snowdesktop::menu_fluent_glyphs::kCompactGrid,
-        MenuIconFont::FluentRegular);
 
     SetMenuItemIcon(menu, kContextRefreshCommand, L"");
     SetMenuItemIcon(menu, kContextPasteCommand, L"");
@@ -2163,6 +2175,11 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
         SetIconSpacing(
             static_cast<float>(command - kContextSpacingPresetFirst) / 100.0f);
     }
+    else if (command >= kContextZonePresetFirst &&
+        command <= kContextZonePresetLast)
+    {
+        CreateZonePresetFromCommand(screenPoint, command);
+    }
     else
     {
         switch (command)
@@ -2215,7 +2232,7 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
                 snowdesktop::SettingsPage::Personalization));
             break;
         case kContextPageAdd: AddNewPage(); break;
-        case kContextZoneCreate: ShowZoneCreateMenu(screenPoint); break;
+        case kContextZoneCreate: break;
         default: break;
         }
     }

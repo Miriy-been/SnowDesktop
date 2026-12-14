@@ -165,69 +165,63 @@ void DesktopApp::BeginZoneRename(std::size_t zoneIndex)
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void DesktopApp::ShowZoneCreateMenu(POINT screenPoint)
+namespace
 {
+// 新建分区的三种版面预设。顺序与右键菜单一致：常用软件、工作文件、正在进行。
+struct ZoneCreatePreset
+{
+    const char* labelKey;
+    int spanColumns;
+    int spanRows;
+    int offsetColumns;
+    int offsetRows;
+    int accent;
+    int glyphPreset;
+};
+constexpr ZoneCreatePreset kZoneCreatePresets[] = {
+    { "zone.preset.apps", 4, 4, 0, 0, 1, 0 },
+    { "zone.preset.work", 3, 3, 4, 0, 2, 1 },
+    { "zone.preset.doing", 3, 3, 4, 3, 3, 2 },
+};
+}
+
+HMENU DesktopApp::BuildZoneCreateSubmenu()
+{
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return nullptr;
+    for (int index = 0;
+        index < static_cast<int>(std::size(kZoneCreatePresets)); ++index)
+    {
+        const ZoneCreatePreset& preset = kZoneCreatePresets[index];
+        // Icon + name, reusing the same emoji glyph presets the zone title uses.
+        std::wstring label(
+            snowdesktop::zone_rules::GlyphPreset(preset.glyphPreset));
+        if (!label.empty()) label += L"  ";
+        label += _LW(preset.labelKey);
+        AppendMenuW(menu, MF_STRING,
+            kContextZonePresetFirst + static_cast<UINT>(index), label.c_str());
+    }
+    return menu;
+}
+
+bool DesktopApp::CreateZonePresetFromCommand(POINT screenPoint, UINT command)
+{
+    if (command < kContextZonePresetFirst || command > kContextZonePresetLast)
+        return false;
     POINT clientPoint = screenPoint;
     ScreenToClient(hwnd_, &clientPoint);
     const GridPage* page = GridPageFromPoint(clientPoint);
-    if (!page) return;
-
-    PrepareMenuIconsForPoint(screenPoint);
-    HMENU menu = CreatePopupMenu();
-    if (!menu) return;
-
-    // Layout presets: three common arrangements that fill a page without
-    // requiring the user to draw anything.
-    struct Preset
-    {
-        const char* labelKey;
-        int spanColumns;
-        int spanRows;
-        int offsetColumns;
-        int offsetRows;
-        int accent;
-        int glyphPreset;
-    };
-    const UINT kPresetFirst = kContextZonePresetFirst;
-    // 与参考图一致：常用软件=暖桃+🎨，工作文件=天蓝+📁，正在进行=暖橙+🔥。
-    const Preset presets[] = {
-        { "zone.preset.apps", 4, 4, 0, 0, 1, 0 },
-        { "zone.preset.work", 3, 3, 4, 0, 2, 1 },
-        { "zone.preset.doing", 3, 3, 4, 3, 3, 2 },
-    };
-    UINT command = kPresetFirst;
-    for (const auto& preset : presets)
-    {
-        AppendMenuW(menu, MF_STRING, command, _LW(preset.labelKey));
-        ++command;
-    }
-    SetMenuItemIcon(menu, kContextZoneCreate,
-        L"\uF122", MenuIconFont::FluentRegular);
-
-    SetForegroundWindow(hwnd_);
-    const UINT chosen = ShowModernMenu(menu, screenPoint, hwnd_);
-    DestroyMenu(menu);
-    ClearMenuIcons();
-    RestoreDesktopWindowLayer();
-    RestoreInteractionInputFocus();
-
-    if (chosen >= kPresetFirst && chosen < kPresetFirst + 3)
-    {
-        const Preset& preset = presets[chosen - kPresetFirst];
-        GridCell cell;
-        cell.pageId = page->id;
-        cell.column = preset.offsetColumns;
-        cell.row = preset.offsetRows;
-        GridSpan span;
-        span.columns = preset.spanColumns;
-        span.rows = preset.spanRows;
-        AddZonePreset(cell, span, preset.accent, preset.glyphPreset);
-    }
-    else if (chosen == kContextZoneCreate)
-    {
-        GridCell cell = CellFromPoint(clientPoint);
-        AddZoneAt(cell, {});
-    }
+    if (!page) return false;
+    const ZoneCreatePreset& preset =
+        kZoneCreatePresets[command - kContextZonePresetFirst];
+    GridCell cell;
+    cell.pageId = page->id;
+    cell.column = preset.offsetColumns;
+    cell.row = preset.offsetRows;
+    GridSpan span;
+    span.columns = preset.spanColumns;
+    span.rows = preset.spanRows;
+    return AddZonePreset(cell, span, preset.accent, preset.glyphPreset);
 }
 
 void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
