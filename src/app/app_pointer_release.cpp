@@ -823,6 +823,7 @@ void DesktopApp::OnLeftButtonUpAt(WPARAM wp, POINT upPoint)
     (void)wp;
     int dropPreviewMods = 0;
     bool commitVisualBeforeDrop = false;
+    bool retainDropSelection = false;
     HideDragHintWindow();
 
     if (popupScrollbarDragging_)
@@ -1406,6 +1407,11 @@ void DesktopApp::OnLeftButtonUpAt(WPARAM wp, POINT upPoint)
             dropPreviewMods,
             dragSession_.CurrentPoint());
         commitVisualBeforeDrop = dropPreview.fileBacked;
+        // Internal moves keep the dragged items selected at their new
+        // location. Only a click on empty space clears the selection.
+        retainDropSelection = !dropPreview.fileBacked &&
+            (dropPreview.targetKind == DropTargetKind::Desktop ||
+                dropPreview.targetKind == DropTargetKind::KeyedWidget);
     }
 
     // Shell/file-backed drop handlers may synchronously show a progress
@@ -1650,7 +1656,8 @@ void DesktopApp::OnLeftButtonUpAt(WPARAM wp, POINT upPoint)
             dragSession_.TargetSlot(), dragSession_.TargetRegion(), mods);
 
         SaveLayoutSlots();
-        ClearSelection();
+        if (!retainDropSelection)
+            ClearSelection();
         EndDragSession();
         if (dockFolderPopupTarget ||
             dockFolderPopupSource)
