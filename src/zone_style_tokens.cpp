@@ -169,7 +169,6 @@ Tokens::Tokens()
     title.glyphSize = 20.0f;
     title.glyphGap = 7.0f;
     title.textAlpha = 0.95f;
-    title.contentGap = 8.0f;
     // 默认跌骑面板上边缘，与参考图一致。
     title.placement = 2;
     // 1.0 表示完全采用 accents[] 每套配色自带的 panelAlpha。
@@ -342,8 +341,6 @@ bool Load(const std::wstring& path, Tokens& out, std::string* error)
             decoded.title.glyphSize, 0.0f, 48.0f);
         decoded.title.glyphGap = ReadFloat(*title, "glyphGap",
             decoded.title.glyphGap, 0.0f, 32.0f);
-        decoded.title.contentGap = ReadFloat(*title, "contentGap",
-            decoded.title.contentGap, 0.0f, 64.0f);
         decoded.title.textAlpha = ReadFloat(*title, "textAlpha",
             decoded.title.textAlpha, 0.0f, 1.0f);
         decoded.title.placement = ReadInt(*title, "placement",
@@ -468,7 +465,6 @@ std::string DefaultJson()
         "    \"backgroundAlpha\": %.3f, \"cornerRatio\": %.3f,"
         " \"offsetY\": %.1f, \"offsetX\": %.1f,\n"
         "    \"glyphSize\": %.1f, \"glyphGap\": %.1f,"
-        " \"contentGap\": %.1f,"
         " \"textAlpha\": %.3f, \"placement\": %d\n"
         "  },\n"
         "  \"panel\": {\n"
@@ -480,7 +476,6 @@ std::string DefaultJson()
         defaults.title.cornerRatio, defaults.title.offsetY,
         defaults.title.offsetX,
         defaults.title.glyphSize, defaults.title.glyphGap,
-        defaults.title.contentGap,
         defaults.title.textAlpha, defaults.title.placement,
         defaults.panel.opacity);
     text += tail;

@@ -159,9 +159,6 @@ bool DesktopApp::ExecuteInternalDropPlan(const DragSourceList& sourceList,
             if (it == sourceList.entries.end() || it->desktopIndex >= items_.size()) continue;
             items_[it->desktopIndex].gridCell = landing.cell;
             items_[it->desktopIndex].slot = SlotFromCell(gridPages_, landing.cell);
-            // Dropping is an independent placement, not a zone move: the icon
-            // lands on the grid cell itself and drops any carry offset.
-            ResetItemPixelOffset(items_[it->desktopIndex]);
             changed = true;
         }
         // 桌面插入：被拖图标可能精确落在被占格上，顺延被挤到的未选中图标。

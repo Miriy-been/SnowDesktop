@@ -48,9 +48,6 @@ void DesktopApp::LayoutItems()
         }
         item.slot   = SlotFromCell(gridPages_, item.gridCell);
         item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
-        // A zone member carries a pixel offset on top of its grid cell so it can
-        // travel with its zone. Everything else stays exactly on the grid.
-        ApplyItemFreePlacementTransform(item);
     }
 
     // Layout widgets
@@ -109,7 +106,6 @@ void DesktopApp::LayoutItems()
         {
             item.slot = SlotFromCell(gridPages_, item.gridCell);
             item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
-            ApplyItemFreePlacementTransform(item);
         }
         for (auto& widget : widgets_)
         {
@@ -167,7 +163,6 @@ void DesktopApp::RebuildContainersAndItems()
             item.largeIcon.reset();
             item.gridSpan = {1, 1};
             item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
-            ApplyItemFreePlacementTransform(item);
         }
     const auto& collectedKeys = collectedKeysCache_;
 

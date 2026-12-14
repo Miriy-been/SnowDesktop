@@ -47,8 +47,6 @@ int main()
     Check(defaults.materials.size() == zs::kMaterialCount,
         "tokens expose the expected material count");
     Check(defaults.title.height > 0.0f, "default title height is positive");
-    Check(defaults.title.contentGap > 0.0f,
-        "default title content gap leaves room for the first icon row");
     Check(defaults.materials[1].tintAlpha > 0.0f,
         "material 1 is a usable default");
     Check(defaults.materials[2].contentTheme == 1 &&

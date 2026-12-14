@@ -43,74 +43,17 @@ bool DesktopApp::UpdateZoneGesture(POINT point)
         zone.freeHeight = height;
         zone.freeOffsetX = zoneDragStartFreeOffsetX_;
         zone.freeOffsetY = zoneDragStartFreeOffsetY_;
-        zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
-        ApplyZoneFreePlacementTransform(zone, page);
-        zone.titleBounds = GetZoneTitleRect(zone);
-        InvalidateDragStaticScene();
-        if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
-        return true;
     }
-
-    // Move: the zone keeps its free pixel placement, and the icons it owns
-    // travel with it by the same pixel delta. Icons stay anchored to their grid
-    // cells and only gain a pixel offset, so nothing about slot occupancy,
-    // dropping or packing changes — the frame and its contents simply move
-    // together.
-    auto clampToWorkArea = [&](int freeOffsetX, int freeOffsetY, RECT& bounds) {
-        bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
-        bounds.left += freeOffsetX;
-        bounds.right += freeOffsetX;
-        bounds.top += freeOffsetY;
-        bounds.bottom += freeOffsetY;
-        if (zoneDragStartFreeWidth_ > 0)
-            bounds.right = bounds.left + zoneDragStartFreeWidth_;
-        if (zoneDragStartFreeHeight_ > 0)
-            bounds.bottom = bounds.top + zoneDragStartFreeHeight_;
-        int left = static_cast<int>(bounds.left);
-        int top = static_cast<int>(bounds.top);
-        int right = static_cast<int>(bounds.right);
-        int bottom = static_cast<int>(bounds.bottom);
-        snowdesktop::zone_rules::ClampRectToWorkArea(left, top, right, bottom,
-            static_cast<int>(page->workArea.left),
-            static_cast<int>(page->workArea.top),
-            static_cast<int>(page->workArea.right),
-            static_cast<int>(page->workArea.bottom));
-        bounds = MakeRect(left, top, right, bottom);
-    };
-
-    int shiftX = dx;
-    int shiftY = dy;
-    if (!zoneDragMemberIndexes_.empty())
+    else
     {
-        const POINT shift = ShiftZoneMembersBy(zoneDragIndex_, dx, dy);
-        shiftX = shift.x;
-        shiftY = shift.y;
+        zone.freeWidth = zoneDragStartFreeWidth_;
+        zone.freeHeight = zoneDragStartFreeHeight_;
+        zone.freeOffsetX = zoneDragStartFreeOffsetX_ + dx;
+        zone.freeOffsetY = zoneDragStartFreeOffsetY_ + dy;
     }
-    zone.freeWidth = zoneDragStartFreeWidth_;
-    zone.freeHeight = zoneDragStartFreeHeight_;
-    zone.freeOffsetX = zoneDragStartFreeOffsetX_ + shiftX;
-    zone.freeOffsetY = zoneDragStartFreeOffsetY_ + shiftY;
     zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
     ApplyZoneFreePlacementTransform(zone, page);
     zone.titleBounds = GetZoneTitleRect(zone);
-
-    // The panel is clamped to the work area separately from the icons. If the
-    // panel stopped first, re-align the icons to the distance the panel actually
-    // travelled so frame and contents still stop together and keep their
-    // relative positions.
-    if (!zoneDragMemberIndexes_.empty())
-    {
-        RECT startBounds{};
-        clampToWorkArea(zoneDragStartFreeOffsetX_, zoneDragStartFreeOffsetY_,
-            startBounds);
-        const int actualX = static_cast<int>(zone.bounds.left - startBounds.left);
-        const int actualY = static_cast<int>(zone.bounds.top - startBounds.top);
-        if (actualX != shiftX || actualY != shiftY)
-        {
-            ShiftZoneMembersBy(zoneDragIndex_, actualX, actualY);
-            zone.titleBounds = GetZoneTitleRect(zone);
-        }
-    }
     InvalidateDragStaticScene();
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
     return true;
@@ -125,9 +68,6 @@ bool DesktopApp::EndZoneGesture(bool commit)
     zoneDragMoved_ = false;
     zoneDragIndex_ = static_cast<std::size_t>(-1);
     zoneDragPart_ = 0;
-    zoneDragMemberIndexes_.clear();
-    zoneDragMemberStartCells_.clear();
-    zoneDragMemberStartOffsets_.clear();
     // The press set mouseDown_ before this gesture took ownership; the normal
     // release path never runs because this call consumes the message.
     mouseDown_ = false;
@@ -152,10 +92,6 @@ bool DesktopApp::EndZoneGesture(bool commit)
                     static_cast<int>(zone.bounds.bottom - zone.bounds.top));
             }
         }
-        // The frame may now cover different icons (and its members moved with
-        // it). Rederive ownership and the title inset from the final geometry
-        // before the layout is persisted.
-        RefreshZoneMembership();
         SaveLayoutSlots();
     }
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);

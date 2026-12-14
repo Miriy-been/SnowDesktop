@@ -267,8 +267,6 @@ void DesktopApp::LoadLayoutSlots()
     {
         LayoutRecord record;
         record.largeIcon = item.largeIcon;
-        record.freeOffsetX = item.freeOffsetX;
-        record.freeOffsetY = item.freeOffsetY;
         if (item.page && item.column && item.row)
         {
             record.cell.pageId = Utf8ToWide(*item.page);
@@ -875,8 +873,6 @@ bool DesktopApp::SaveLayoutSlots()
             record.cell = item.gridCell;
             record.span = item.gridSpan;
             record.largeIcon = item.largeIcon;
-            record.freeOffsetX = item.freeOffsetX;
-            record.freeOffsetY = item.freeOffsetY;
             record.hasGrid = true;
             record.legacySlot = item.slot;
             layoutRecords_[item.layoutKey] = record;
@@ -1024,10 +1020,6 @@ bool DesktopApp::SaveLayoutSlots()
              << ", \"w\": " << std::max(1, it->gridSpan.columns)
              << ", \"h\": " << std::max(1, it->gridSpan.rows)
              << ", \"slot\": " << it->slot;
-        if (it->freeOffsetX != 0)
-            file << ", \"freeOffsetX\": " << it->freeOffsetX;
-        if (it->freeOffsetY != 0)
-            file << ", \"freeOffsetY\": " << it->freeOffsetY;
         if (it->largeIcon)
             file << ", \"largeIcon\": " << snowdesktop::EncodeLargeIconConfig(*it->largeIcon);
         file << " }";

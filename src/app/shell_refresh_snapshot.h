@@ -97,9 +97,6 @@ inline void PreserveRuntime(DesktopItem& item, DesktopItem& previous)
     item.gridCell = previous.gridCell;
     item.gridSpan = previous.gridSpan;
     item.largeIcon = previous.largeIcon;
-    item.freeOffsetX = previous.freeOffsetX;
-    item.freeOffsetY = previous.freeOffsetY;
-    item.zoneInsetY = previous.zoneInsetY;
     item.slot = previous.slot;
     item.bounds = previous.bounds;
     if (item.sysIconIndex == previous.sysIconIndex)

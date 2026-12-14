@@ -64,9 +64,6 @@ struct LayoutRecord
     std::optional<snowdesktop::LargeIconConfig> largeIcon;
     bool hasGrid = false;
     int legacySlot = -1;
-    // 自由摆放像素偏移：叠加在网格矩形之上，0 表示严格贴网格。
-    int freeOffsetX = 0;
-    int freeOffsetY = 0;
 };
 
 /**
@@ -239,23 +236,6 @@ struct DesktopItem
     // 所属分区 id。每次布局都按几何关系重新推导，不写入布局文件：
     // 图标整体落在哪个分区的矩形内就归属哪个分区，拖出后自动脱离。
     std::wstring zoneId;
-    /**
-     * 自由摆放像素偏移：bounds = 网格矩形 + offset。
-     *
-     * 图标仍以网格格为准（占位、拖放、整理都按网格），但允许整块像素平移，
-     * 这样跟着分区拖动时能像素级同步，不会一格格跳。为 0 时严格贴网格，
-     * 任何一次独立的网格落位都会把它清零，行为与旧版本一致。
-     */
-    int freeOffsetX = 0;
-    int freeOffsetY = 0;
-    /**
-     * 分区内容上边距（像素，运行期，不持久化）。
-     *
-     * 标题胶囊默认跨骑面板上边缘，下沿会压进面板。分区内的图标按这个值
-     * 向下让位，保证标题与图标之间始终留出清晰的距离。每次布局重新计算，
-     * 因此图标离开分区后立刻回到自己的网格格，不会残留偏移。
-     */
-    int zoneInsetY = 0;
     std::optional<snowdesktop::LargeIconConfig> largeIcon;
     bool selected = false;
     bool shortcutArrow = false;
@@ -285,9 +265,6 @@ struct DesktopItem
           gridCell(std::move(other.gridCell)),
           gridSpan(other.gridSpan),
           zoneId(std::move(other.zoneId)),
-          freeOffsetX(other.freeOffsetX),
-          freeOffsetY(other.freeOffsetY),
-          zoneInsetY(other.zoneInsetY),
           largeIcon(std::move(other.largeIcon)),
           selected(other.selected),
           shortcutArrow(other.shortcutArrow),
@@ -327,9 +304,6 @@ struct DesktopItem
             gridCell = std::move(other.gridCell);
             gridSpan = other.gridSpan;
             zoneId = std::move(other.zoneId);
-            freeOffsetX = other.freeOffsetX;
-            freeOffsetY = other.freeOffsetY;
-            zoneInsetY = other.zoneInsetY;
             largeIcon = std::move(other.largeIcon);
             selected = other.selected;
             shortcutArrow = other.shortcutArrow;
