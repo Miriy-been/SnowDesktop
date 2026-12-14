@@ -31,8 +31,7 @@ bool DesktopApp::UpdateZoneGesture(POINT point)
     if (zoneDragIndex_ >= zones_.size()) return true;
 
     DesktopZone& zone = zones_[zoneDragIndex_];
-    // Zones always move and resize in pixels. The grid cell is kept as the
-    // anchor the offsets are expressed against.
+    // Resize stays pure pixels: the panel edge follows the pointer exactly.
     if (zoneDragPart_ == 2)
     {
         const int minWidth = snowdesktop::zone_rules::kMinFreeZoneWidth;
@@ -43,14 +42,51 @@ bool DesktopApp::UpdateZoneGesture(POINT point)
         zone.freeHeight = height;
         zone.freeOffsetX = zoneDragStartFreeOffsetX_;
         zone.freeOffsetY = zoneDragStartFreeOffsetY_;
+        zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+        ApplyZoneFreePlacementTransform(zone, page);
+        zone.titleBounds = GetZoneTitleRect(zone);
+        InvalidateDragStaticScene();
+        if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
     }
-    else
+
+    // Move: a zone that owns icons moves as one group. Icons can only sit on
+    // grid cells, so the drag is converted to whole-cell steps and the panel is
+    // then aligned to the distance the icons actually travelled. That keeps the
+    // icons' positions relative to the panel exactly unchanged instead of
+    // sliding the frame out from under them.
+    POINT snapped{ dx, dy };
+    if (!zoneDragMemberIndexes_.empty())
     {
-        zone.freeWidth = zoneDragStartFreeWidth_;
-        zone.freeHeight = zoneDragStartFreeHeight_;
-        zone.freeOffsetX = zoneDragStartFreeOffsetX_ + dx;
-        zone.freeOffsetY = zoneDragStartFreeOffsetY_ + dy;
+        // Clamp the drag to the range the panel itself can travel first. The
+        // panel is kept inside the page work area while icons are kept inside
+        // the page grid; clamping the same delta for both before quantising is
+        // what makes "the panel cannot drift away from its icons" hold at the
+        // screen edges too.
+        const RECT gridRect = GetGridRect(gridPages_, zone.gridCell,
+            zone.gridSpan);
+        const int panelLeft = static_cast<int>(gridRect.left) +
+            zoneDragStartFreeOffsetX_;
+        const int panelTop = static_cast<int>(gridRect.top) +
+            zoneDragStartFreeOffsetY_;
+        const int clampedX = std::clamp(dx,
+            std::min(0, static_cast<int>(page->workArea.left) - panelLeft),
+            std::max(0, static_cast<int>(page->workArea.right) -
+                zoneDragStartFreeWidth_ - panelLeft));
+        const int clampedY = std::clamp(dy,
+            std::min(0, static_cast<int>(page->workArea.top) - panelTop),
+            std::max(0, static_cast<int>(page->workArea.bottom) -
+                zoneDragStartFreeHeight_ - panelTop));
+        const int stepsX = snowdesktop::zone_rules::PixelsToSnappedSteps(
+            clampedX, zoneDragPitchX_);
+        const int stepsY = snowdesktop::zone_rules::PixelsToSnappedSteps(
+            clampedY, zoneDragPitchY_);
+        snapped = MoveZoneMembersBySteps(zoneDragIndex_, stepsX, stepsY);
     }
+    zone.freeWidth = zoneDragStartFreeWidth_;
+    zone.freeHeight = zoneDragStartFreeHeight_;
+    zone.freeOffsetX = zoneDragStartFreeOffsetX_ + snapped.x;
+    zone.freeOffsetY = zoneDragStartFreeOffsetY_ + snapped.y;
     zone.bounds = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
     ApplyZoneFreePlacementTransform(zone, page);
     zone.titleBounds = GetZoneTitleRect(zone);
@@ -68,6 +104,10 @@ bool DesktopApp::EndZoneGesture(bool commit)
     zoneDragMoved_ = false;
     zoneDragIndex_ = static_cast<std::size_t>(-1);
     zoneDragPart_ = 0;
+    zoneDragMemberIndexes_.clear();
+    zoneDragMemberStartCells_.clear();
+    zoneDragPitchX_ = 0;
+    zoneDragPitchY_ = 0;
     // The press set mouseDown_ before this gesture took ownership; the normal
     // release path never runs because this call consumes the message.
     mouseDown_ = false;
@@ -92,6 +132,11 @@ bool DesktopApp::EndZoneGesture(bool commit)
                     static_cast<int>(zone.bounds.bottom - zone.bounds.top));
             }
         }
+        // Members travelled with the frame, but any other icon the frame now
+        // covers, and any icon it no longer covers, changed owner. A full
+        // relayout rederives membership from the final rectangles before the
+        // layout is written, so stored geometry and zone actions agree.
+        LayoutItems();
         SaveLayoutSlots();
     }
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);

@@ -307,20 +307,35 @@ constexpr bool ContainsCell(int zoneColumn, int zoneRow, int zoneSpanColumns,
 }
 
 /**
- * @brief 判断一个区域是否完全落在分区矩形之内（归属判定）。
+ * @brief 判断一个像素矩形是否完全落在分区面板矩形之内（归属判定）。
  *
- * 只有整体被分区覆盖的物品才归属该分区；跨在分区边缘上的物品不算，
- * 这样拖动它离开或部分离开分区时会自然脱离归属，不需要额外的解绑动作。
+ * 归属按肉眼可见的结果判定：图标整体被面板覆盖才算归属，跨在面板边缘
+ * 上的不算。使用像素矩形而非网格格，是因为分区的自由摆放像素偏移会让
+ * 面板与它所在的网格格错开；只有和用户看到的框一致，「拖进分区」才算
+ * 真正加入。
  */
-constexpr bool AreaFitsZone(int zoneColumn, int zoneRow, int zoneSpanColumns,
-    int zoneSpanRows, int column, int row, int spanColumns,
-    int spanRows) noexcept
+constexpr bool RectFitsWithin(int itemLeft, int itemTop, int itemRight,
+    int itemBottom, int zoneLeft, int zoneTop, int zoneRight,
+    int zoneBottom) noexcept
 {
-    if (zoneSpanColumns < 1 || zoneSpanRows < 1) return false;
-    if (spanColumns < 1 || spanRows < 1) return false;
-    return column >= zoneColumn && row >= zoneRow &&
-        column + spanColumns <= zoneColumn + zoneSpanColumns &&
-        row + spanRows <= zoneRow + zoneSpanRows;
+    if (itemRight <= itemLeft || itemBottom <= itemTop) return false;
+    if (zoneRight <= zoneLeft || zoneBottom <= zoneTop) return false;
+    return itemLeft >= zoneLeft && itemTop >= zoneTop &&
+        itemRight <= zoneRight && itemBottom <= zoneBottom;
+}
+
+/**
+ * @brief 把像素位移按格距四舍五入成整格步数。
+ *
+ * 图标只能落在网格上，而分区是像素自由摆放的。分区带着图标一起移动时，
+ * 用整格步数换算位移，让「面板走多远、图标就走多远」严格成立；否则
+ * 面板平滑移动、图标一格格跳动，相对位置会被破坏。
+ */
+constexpr int PixelsToSnappedSteps(int delta, int pitch) noexcept
+{
+    if (pitch <= 0) return 0;
+    const int half = pitch / 2;
+    return delta >= 0 ? (delta + half) / pitch : -((-delta + half) / pitch);
 }
 
 /**

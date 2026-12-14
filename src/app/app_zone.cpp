@@ -318,19 +318,29 @@ void DesktopApp::RefreshZoneMembership()
         if (item.name.empty()) continue;
         if (item.gridCell.pageId.empty()) continue;
         if (IsItemInAnyWidget(item)) continue;
+        if (IsRectEmptyRect(item.bounds)) continue;
 
         const DesktopZone* owner = nullptr;
-        int ownerArea = 0;
+        long long ownerArea = 0;
         for (const auto& zone : zones_)
         {
             if (zone.gridCell.pageId != item.gridCell.pageId) continue;
-            if (!snowdesktop::zone_rules::AreaFitsZone(
-                    zone.gridCell.column, zone.gridCell.row,
-                    zone.gridSpan.columns, zone.gridSpan.rows,
-                    item.gridCell.column, item.gridCell.row,
-                    item.gridSpan.columns, item.gridSpan.rows))
+            // 用像素矩形判定，和用户看到的框一致：分区可以自由摆放，面板
+            // 不一定与它所在的网格格重合，按格判定会出现「看着在里面、
+            // 其实没归属」的错位。
+            if (!snowdesktop::zone_rules::RectFitsWithin(
+                    static_cast<int>(item.bounds.left),
+                    static_cast<int>(item.bounds.top),
+                    static_cast<int>(item.bounds.right),
+                    static_cast<int>(item.bounds.bottom),
+                    static_cast<int>(zone.bounds.left),
+                    static_cast<int>(zone.bounds.top),
+                    static_cast<int>(zone.bounds.right),
+                    static_cast<int>(zone.bounds.bottom)))
                 continue;
-            const int area = zone.gridSpan.columns * zone.gridSpan.rows;
+            const long long area =
+                static_cast<long long>(zone.bounds.right - zone.bounds.left) *
+                static_cast<long long>(zone.bounds.bottom - zone.bounds.top);
             if (owner == nullptr || area < ownerArea)
             {
                 owner = &zone;
@@ -340,6 +350,87 @@ void DesktopApp::RefreshZoneMembership()
         if (owner != nullptr)
             item.zoneId = owner->id;
     }
+}
+
+void DesktopApp::CaptureZoneDragMembers(std::size_t zoneIndex)
+{
+    zoneDragMemberIndexes_.clear();
+    zoneDragMemberStartCells_.clear();
+    zoneDragPitchX_ = 0;
+    zoneDragPitchY_ = 0;
+    if (zoneIndex >= zones_.size()) return;
+    const DesktopZone& zone = zones_[zoneIndex];
+    const GridPage* page = FindGridPage(gridPages_, zone.pageId);
+    if (!page) return;
+    zoneDragPitchX_ = std::max(1, page->itemPitchWidth);
+    zoneDragPitchY_ = std::max(1, page->itemPitchHeight);
+    for (std::size_t index = 0; index < items_.size(); ++index)
+    {
+        const auto& item = items_[index];
+        if (item.name.empty() || item.zoneId != zone.id) continue;
+        zoneDragMemberIndexes_.push_back(index);
+        zoneDragMemberStartCells_.push_back(item.gridCell);
+    }
+}
+
+POINT DesktopApp::MoveZoneMembersBySteps(std::size_t zoneIndex,
+    int stepsX, int stepsY)
+{
+    if (zoneIndex >= zones_.size()) return POINT{0, 0};
+    if (zoneDragMemberIndexes_.empty()) return POINT{0, 0};
+    if (zoneDragMemberIndexes_.size() != zoneDragMemberStartCells_.size())
+        return POINT{0, 0};
+    const GridPage* page = FindGridPage(gridPages_, zones_[zoneIndex].pageId);
+    if (!page) return POINT{0, 0};
+
+    // 步数先夹到「所有成员都还留在页面内」的范围，避免把图标推出页面。
+    int minColumn = INT_MAX;
+    int minRow = INT_MAX;
+    int maxRight = INT_MIN;
+    int maxBottom = INT_MIN;
+    for (std::size_t i = 0; i < zoneDragMemberIndexes_.size(); ++i)
+    {
+        const std::size_t itemIndex = zoneDragMemberIndexes_[i];
+        if (itemIndex >= items_.size()) return POINT{0, 0};
+        const GridCell& cell = zoneDragMemberStartCells_[i];
+        const GridSpan& span = items_[itemIndex].gridSpan;
+        minColumn = std::min(minColumn, cell.column);
+        minRow = std::min(minRow, cell.row);
+        maxRight = std::max(maxRight,
+            cell.column + std::max(1, span.columns));
+        maxBottom = std::max(maxBottom,
+            cell.row + std::max(1, span.rows));
+    }
+    const int limitMinX = -minColumn;
+    const int limitMaxX = page->columns - maxRight;
+    const int limitMinY = -minRow;
+    const int limitMaxY = page->rows - maxBottom;
+    const int clampedX = std::clamp(stepsX,
+        std::min(limitMinX, limitMaxX), std::max(limitMinX, limitMaxX));
+    const int clampedY = std::clamp(stepsY,
+        std::min(limitMinY, limitMaxY), std::max(limitMinY, limitMaxY));
+
+    // 实际像素位移以第一个成员的前后网格矩形之差为准，再原样套给分区，
+    // 这样面板和图标走的是同一段位移，相对位置不会漂移。
+    const std::size_t anchorIndex = zoneDragMemberIndexes_.front();
+    if (anchorIndex >= items_.size()) return POINT{0, 0};
+    const RECT before = GetGridRect(gridPages_,
+        zoneDragMemberStartCells_.front(), items_[anchorIndex].gridSpan);
+
+    for (std::size_t i = 0; i < zoneDragMemberIndexes_.size(); ++i)
+    {
+        const std::size_t itemIndex = zoneDragMemberIndexes_[i];
+        DesktopItem& item = items_[itemIndex];
+        item.gridCell.column = zoneDragMemberStartCells_[i].column + clampedX;
+        item.gridCell.row = zoneDragMemberStartCells_[i].row + clampedY;
+        item.slot = SlotFromCell(gridPages_, item.gridCell);
+        item.bounds = GetGridRect(gridPages_, item.gridCell, item.gridSpan);
+    }
+
+    const RECT after = GetGridRect(gridPages_,
+        items_[anchorIndex].gridCell, items_[anchorIndex].gridSpan);
+    return POINT{ static_cast<LONG>(after.left - before.left),
+        static_cast<LONG>(after.top - before.top) };
 }
 
 std::size_t DesktopApp::HitTestZone(POINT point, int& part) const

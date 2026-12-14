@@ -2212,6 +2212,16 @@ private:
         const GridPage* page) const;
     /** @brief 按几何关系重新推导图标的分区归属（不落盘）。 */
     void RefreshZoneMembership();
+    /** @brief 拖动开始处采样分区内的图标，供整组平移使用。 */
+    void CaptureZoneDragMembers(std::size_t zoneIndex);
+    /**
+     * @brief 把分区内图标按整格步数整体平移，返回实际位移的像素量。
+     *
+     * 步数会被夹在页面边界内，避免把图标推出页面。分区没有图标时
+     * 返回 {0,0}，调用方改用原始像素位移拖动面板。
+     */
+    POINT MoveZoneMembersBySteps(
+        std::size_t zoneIndex, int stepsX, int stepsY);
     /** @brief 绘制所有分区面板与标题胶囊（在图标之下）。 */
     void DrawZones(ID2D1DeviceContext* ctx, const RECT* updateRect);
     /** @brief 生成新的分区 ID。 */
@@ -2264,6 +2274,18 @@ private:
     int zoneDragStartFreeHeight_ = 0;
     bool zoneDragActive_ = false;
     bool zoneDragMoved_ = false;
+    /**
+     * 拖动开始时归属该分区的图标（下标与起始网格位）。
+     *
+     * 分区一旦持有图标就整组移动：拖动分区时这些图标按整格步数同步平移，
+     * 分区自身的像素偏移再跟着图标实际位移对齐，因此相对位置严格不变。
+     * 只在拖动开始时采样一次，中途不改动，保证取消时能原样还原。
+     */
+    std::vector<std::size_t> zoneDragMemberIndexes_;
+    std::vector<GridCell> zoneDragMemberStartCells_;
+    /** @brief 分区带图标移动时的格距（列/行），用于把像素拖动折算成整格。 */
+    int zoneDragPitchX_ = 0;
+    int zoneDragPitchY_ = 0;
     /** @brief 当前指针所在分区索引（仅用于悬停缩放角重绘）。 */
     std::size_t zoneHoverIndex_ = static_cast<std::size_t>(-1);
     /** @brief 分析按页面 ID 调整网格时会被重新安置的内容。 */

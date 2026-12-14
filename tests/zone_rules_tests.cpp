@@ -121,19 +121,28 @@ int main()
     Expect(!BelongsToPage(L"page-1", L"page-2"), "different page id does not belong");
     Expect(!BelongsToPage(L"", L""), "empty page id never belongs");
 
-    // 归属判定要求物品整体落在分区内，跨边缘不算。
-    Expect(AreaFitsZone(2, 3, 4, 2, 2, 3, 1, 1),
-        "item at zone origin fits");
-    Expect(AreaFitsZone(2, 3, 4, 2, 4, 4, 2, 1),
-        "item flush with zone bottom-right fits");
-    Expect(!AreaFitsZone(2, 3, 4, 2, 5, 3, 2, 1),
-        "item overflowing right edge does not fit");
-    Expect(!AreaFitsZone(2, 3, 4, 2, 2, 4, 1, 2),
-        "item overflowing bottom edge does not fit");
-    Expect(!AreaFitsZone(2, 3, 4, 2, 1, 3, 1, 1),
-        "item left of zone does not fit");
-    Expect(!AreaFitsZone(2, 3, 0, 2, 2, 3, 1, 1),
-        "zero-width zone never fits");
+    // 归属判定按像素矩形：整体被面板覆盖才算，跨边缘不算。
+    Expect(RectFitsWithin(100, 100, 160, 180, 80, 80, 400, 400),
+        "item fully inside the panel belongs");
+    Expect(RectFitsWithin(80, 80, 400, 400, 80, 80, 400, 400),
+        "item flush with the panel edge belongs");
+    Expect(!RectFitsWithin(70, 100, 160, 180, 80, 80, 400, 400),
+        "item crossing the left edge does not belong");
+    Expect(!RectFitsWithin(100, 100, 410, 180, 80, 80, 400, 400),
+        "item crossing the right edge does not belong");
+    Expect(!RectFitsWithin(100, 100, 160, 180, 400, 400, 80, 80),
+        "invalid panel rect never contains");
+    Expect(!RectFitsWithin(100, 100, 160, 180, 200, 200, 300, 300),
+        "disjoint rect does not belong");
+
+    // 分区带图标移动时，像素拖动折算成整格步数（四舍五入，双向对称）。
+    Expect(PixelsToSnappedSteps(0, 92) == 0, "no movement stays on cell");
+    Expect(PixelsToSnappedSteps(45, 92) == 0, "below half pitch snaps back");
+    Expect(PixelsToSnappedSteps(46, 92) == 1, "above half pitch snaps forward");
+    Expect(PixelsToSnappedSteps(92, 92) == 1, "one pitch is one step");
+    Expect(PixelsToSnappedSteps(-46, 92) == -1, "negative snaps symmetrically");
+    Expect(PixelsToSnappedSteps(-45, 92) == 0, "negative below half snaps back");
+    Expect(PixelsToSnappedSteps(500, 0) == 0, "zero pitch never divides");
 
     // 分区内局部索引是列优先，与槽位读取顺序一致。
     {
