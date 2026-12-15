@@ -1631,7 +1631,6 @@
   "zone.delete": "영역 삭제",
   "zone.compact": "영역 내 아이콘 정렬",
   "zone.accent": "색상",
-  "zone.accent.default": "자동",
   "zone.accent.peach": "피치",
   "zone.accent.sky": "하늘",
   "zone.accent.amber": "앰버",
@@ -1648,6 +1647,5 @@
   "zone.glyph.tools": "도구",
   "zone.glyph.important": "중요",
   "zone.glyph.none": "아이콘 없음",
-  "zone.opacity": "불투명도",
-  "zone.opacity.follow": "색상 따르기"
+  "zone.opacity": "불투명도"
 }

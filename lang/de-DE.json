@@ -1631,7 +1631,6 @@
   "zone.delete": "Zone löschen",
   "zone.compact": "Symbole in der Zone anordnen",
   "zone.accent": "Farbe",
-  "zone.accent.default": "Automatisch",
   "zone.accent.peach": "Pfirsich",
   "zone.accent.sky": "Himmelblau",
   "zone.accent.amber": "Bernstein",
@@ -1648,6 +1647,5 @@
   "zone.glyph.tools": "Werkzeuge",
   "zone.glyph.important": "Wichtig",
   "zone.glyph.none": "Kein Symbol",
-  "zone.opacity": "Deckkraft",
-  "zone.opacity.follow": "Wie Farbe"
+  "zone.opacity": "Deckkraft"
 }

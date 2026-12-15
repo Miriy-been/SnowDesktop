@@ -1631,8 +1631,7 @@
   "zone.delete": "删除分区",
   "zone.compact": "整理分区内图标",
   "zone.accent": "配色",
-  "zone.accent.default": "自动（按页内次序）",
-  "zone.accent.peach": "暖桃",
+  "zone.accent.peach": "暖桃色",
   "zone.accent.sky": "天蓝",
   "zone.accent.amber": "暖橙",
   "zone.accent.mint": "薄荷",
@@ -1648,6 +1647,5 @@
   "zone.glyph.tools": "工具",
   "zone.glyph.important": "重要",
   "zone.glyph.none": "不显示图标",
-  "zone.opacity": "面板不透明度",
-  "zone.opacity.follow": "跟随配色"
+  "zone.opacity": "面板不透明度"
 }

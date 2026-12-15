@@ -1631,7 +1631,6 @@
   "zone.delete": "ゾーンを削除",
   "zone.compact": "ゾーン内のアイコンを整列",
   "zone.accent": "カラー",
-  "zone.accent.default": "自動",
   "zone.accent.peach": "ピーチ",
   "zone.accent.sky": "スカイ",
   "zone.accent.amber": "アンバー",
@@ -1648,6 +1647,5 @@
   "zone.glyph.tools": "ツール",
   "zone.glyph.important": "重要",
   "zone.glyph.none": "アイコンなし",
-  "zone.opacity": "不透明度",
-  "zone.opacity.follow": "カラーに合わせる"
+  "zone.opacity": "不透明度"
 }

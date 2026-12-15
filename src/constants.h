@@ -223,13 +223,13 @@ constexpr UINT kContextZoneRename = 41830;
 constexpr UINT kContextZoneLock = 41831;
 constexpr UINT kContextZoneDelete = 41832;
 constexpr UINT kContextZoneCompact = 41833;
-constexpr UINT kContextZoneAccentFirst = 41834;  // 41834..41840 对应配色 0..6
-constexpr UINT kContextZoneAccentLast = 41840;
+constexpr UINT kContextZoneAccentFirst = 41834;  // 41834..41839 对应配色 1..6
+constexpr UINT kContextZoneAccentLast = 41839;
 constexpr UINT kContextZoneGlyphFirst = 41841;   // 41841..41848 对应预设图标
 constexpr UINT kContextZoneGlyphLast = 41848;
 constexpr UINT kContextZoneGlyphClear = 41849;
-// 面板不透明度：41850 跟随配色，41851..41856 为预设百分比档位。
-constexpr UINT kContextZoneOpacityFollow = 41850;
+// 面板不透明度：41851..41856 为预设百分比档位（41850 已移除的
+// 「跟随配色」不再使用）。
 constexpr UINT kContextZoneOpacityFirst = 41851;
 constexpr UINT kContextZoneOpacityLast = 41856;
 constexpr UINT kContextCollectFirst = 41560;

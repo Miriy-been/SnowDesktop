@@ -34,11 +34,16 @@ inline constexpr int kDefaultSpanColumns = 4;
 inline constexpr int kDefaultSpanRows = 4;
 
 /**
- * 分区配色（accent）编号：0 为默认调色板，1..N 对应 zone-style.json 的
- * accents[]。配色只决定颜色身份，与材质（表面处理）相互独立。
+ * 分区配色（accent）编号：0 是旧版「自动（按页内次序）」取值，仅为加载
+ * 旧布局保留；新建分区从 1..N 的调色板中显式选一套。配色只决定颜色
+ * 身份，与材质（表面处理）相互独立。
  */
 inline constexpr int kAccentDefault = 0;
 inline constexpr int kAccentFirst = 1;
+/** 暖桃色：zone-style.json 的 accents[1]，文案键 zone.accent.peach。 */
+inline constexpr int kAccentPeach = 1;
+/** 新建分区默认使用暖桃色，而不是旧版的自动分配。 */
+inline constexpr int kAccentNewZoneDefault = kAccentPeach;
 /** 与 zone_style_tokens::kAccentCount 保持一致。 */
 inline constexpr int kAccentLast = 6;
 inline constexpr int kAccentCount = kAccentLast - kAccentFirst + 1;
@@ -49,13 +54,13 @@ constexpr int NormalizeMaterial(int value) noexcept
     return std::clamp(value, kMaterialFirst, kMaterialLast);
 }
 
-/** @brief 把任意取值收敛到合法配色编号；0 表示默认调色板。 */
+/** @brief 把任意取值收敛到合法配色编号；0 表示旧版自动色彩。 */
 constexpr int NormalizeAccent(int value) noexcept
 {
     return std::clamp(value, kAccentDefault, kAccentLast);
 }
 
-/** @brief 判断该配色是否指向调色板中的具体一项（而非默认）。 */
+/** @brief 判断该配色是否指向调色板中的具体一项（而非旧版自动）。 */
 constexpr bool HasAccent(int value) noexcept
 {
     return value >= kAccentFirst && value <= kAccentLast;
@@ -76,13 +81,16 @@ constexpr int AutoAccentForOrdinal(int ordinal) noexcept
 /**
  * 分区面板不透明度的按分区覆盖值。
  *
- * 0 表示「跟随配色」：使用 accents[] 中该配色的 panelAlpha，再乘以
- * zone-style.json 的 panel.opacity 全局系数。1..100 表示显式的百分比
- * 不透明度，直接生效，不再受配色与全局系数影响——这样两处设置不会互相
- * 覆盖：显式值优先，未显式指定时才是配色基准 × 全局系数。
+ * 0 是旧版「跟随配色」取值，仅为加载旧布局保留：使用 accents[] 中该
+ * 配色的 panelAlpha，再乘以 zone-style.json 的 panel.opacity 全局系数。
+ * 1..100 表示显式的百分比不透明度，直接生效，不再受配色与全局系数影响
+ * ——这样两处设置不会互相覆盖：显式值优先，未显式指定时才是配色基准 ×
+ * 全局系数。新建分区默认写入 65。
  */
 inline constexpr int kPanelOpacityFollow = 0;
 inline constexpr int kPanelOpacityMax = 100;
+/** 新建分区的默认面板不透明度（百分比）。 */
+inline constexpr int kNewZonePanelOpacity = 65;
 
 /** @brief 把任意取值收敛到合法的按分区不透明度。 */
 constexpr int NormalizePanelOpacity(int value) noexcept
@@ -93,7 +101,7 @@ constexpr int NormalizePanelOpacity(int value) noexcept
 /**
  * @brief 计算最终生效的面板不透明度。
  *
- * @param zonePercent    按分区覆盖值；0 表示跟随配色。
+ * @param zonePercent    按分区覆盖值；0 为旧版跟随配色（仅加载兼容）。
  * @param accentAlpha    该配色自带的 panelAlpha。
  * @param globalOpacity  zone-style.json 的 panel.opacity 全局系数。
  */

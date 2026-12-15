@@ -263,6 +263,13 @@ int main()
     Expect(HasAccent(kAccentFirst) && HasAccent(kAccentLast),
         "palette bounds report as palette entries");
 
+    // 新建分区的默认配色是暖桃（1），不是已移除的自动（0）。
+    Expect(kAccentNewZoneDefault == kAccentPeach,
+        "new zones default to the peach accent");
+    Expect(kAccentNewZoneDefault == kAccentFirst &&
+            HasAccent(kAccentNewZoneDefault),
+        "peach is the first selectable palette entry");
+
     // 自动配色：相邻次序必须落在不同配色上，且始终在调色板范围内。
     {
         Expect(AutoAccentForOrdinal(0) != AutoAccentForOrdinal(1),
@@ -320,6 +327,12 @@ int main()
             "explicit percent ignores accent and global factor");
         Expect(std::abs(ResolvePanelAlpha(100, 0.10f, 1.0f) - 1.0f) < 1e-4f,
             "explicit 100 percent is fully opaque");
+        // 新建分区默认 65%：显式值，不受配色与全局系数影响。
+        Expect(kNewZonePanelOpacity == 65,
+            "new zones default to 65 percent panel opacity");
+        Expect(std::abs(ResolvePanelAlpha(kNewZonePanelOpacity, 0.10f, 2.0f)
+                - 0.65f) < 1e-4f,
+            "new zone default opacity ignores accent and global factor");
     }
 
     // 胶囊纵向定位：三档贴靠方式。

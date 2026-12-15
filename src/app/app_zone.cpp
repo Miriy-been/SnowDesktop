@@ -396,25 +396,60 @@ std::size_t DesktopApp::HitTestZone(POINT point, int& part) const
     return static_cast<std::size_t>(-1);
 }
 
-bool DesktopApp::AddZoneAt(GridCell cell, GridSpan span)
+bool DesktopApp::AddZoneAt(POINT clientPoint, GridSpan span,
+    int accent, const std::wstring& glyph)
 {
-    const GridPage* page = FindGridPage(gridPages_, cell.pageId);
+    const GridPage* page = GridPageFromPoint(clientPoint);
     if (!page) return false;
     if (span.columns <= 0 || span.rows <= 0)
         snowdesktop::zone_rules::DefaultSpanForPage(
             span.columns, span.rows, page->columns, page->rows);
+
+    // Anchor the new panel's top-left corner at the click point, then clamp the
+    // whole panel to the page work area so a click near an edge cannot push it
+    // off screen. The panel keeps the span-derived pixel size.
+    GridSpan sizeSpan = span;
+    sizeSpan.columns = std::clamp(sizeSpan.columns, 1, page->columns);
+    sizeSpan.rows = std::clamp(sizeSpan.rows, 1, page->rows);
+    GridCell originCell;
+    originCell.pageId = page->id;
+    const RECT sizeRect = GetGridRect(gridPages_, originCell, sizeSpan);
+    const int width = std::max(1,
+        static_cast<int>(sizeRect.right - sizeRect.left));
+    const int height = std::max(1,
+        static_cast<int>(sizeRect.bottom - sizeRect.top));
+    int left = static_cast<int>(clientPoint.x);
+    int top = static_cast<int>(clientPoint.y);
+    int right = left + width;
+    int bottom = top + height;
+    snowdesktop::zone_rules::ClampRectToWorkArea(left, top, right, bottom,
+        static_cast<int>(page->workArea.left),
+        static_cast<int>(page->workArea.top),
+        static_cast<int>(page->workArea.right),
+        static_cast<int>(page->workArea.bottom));
+
     DesktopZone zone;
     zone.id = GenerateZoneId();
-    zone.pageId = cell.pageId;
-    zone.gridCell = cell;
-    zone.gridSpan = span;
-    // The initial pixel geometry equals the grid rect (zero offsets), so
-    // nothing moves until the user drags it.
+    zone.pageId = page->id;
+    zone.gridCell = CellFromPoint(clientPoint);
+    zone.gridCell.pageId = page->id;
+    zone.gridSpan = sizeSpan;
+    zone.freeWidth = width;
+    zone.freeHeight = height;
     zone.title = _LW("zone.default_title");
+    // The clicked cell is only the anchor for the pixel offset; clamp it to a
+    // cell where the span fits so LayoutZones's ClampToPage does not move the
+    // anchor out from under the offset.
     snowdesktop::zone_rules::ClampToPage(
         zone.gridCell.column, zone.gridCell.row,
         zone.gridSpan.columns, zone.gridSpan.rows,
         page->columns, page->rows);
+    const RECT gridRect = GetGridRect(gridPages_, zone.gridCell, zone.gridSpan);
+    zone.freeOffsetX = left - static_cast<int>(gridRect.left);
+    zone.freeOffsetY = top - static_cast<int>(gridRect.top);
+    zone.accent = snowdesktop::zone_rules::NormalizeAccent(accent);
+    zone.panelOpacity = snowdesktop::zone_rules::kNewZonePanelOpacity;
+    zone.glyph = glyph;
     zones_.push_back(std::move(zone));
     LayoutZones();
     SaveLayoutSlots();
@@ -423,20 +458,11 @@ bool DesktopApp::AddZoneAt(GridCell cell, GridSpan span)
     return true;
 }
 
-bool DesktopApp::AddZonePreset(GridCell cell, GridSpan span,
+bool DesktopApp::AddZonePreset(POINT clientPoint, GridSpan span,
     int accent, int glyphPreset)
 {
-    if (!AddZoneAt(cell, span)) return false;
-    // The preset fills in both the colour identity and the title glyph so the
-    // three default layouts match the reference design out of the box.
-    const std::size_t index = zones_.size() - 1;
-    zones_[index].accent = snowdesktop::zone_rules::NormalizeAccent(accent);
-    zones_[index].glyph = snowdesktop::zone_rules::GlyphPreset(glyphPreset);
-    zones_[index].titleBounds = GetZoneTitleRect(zones_[index]);
-    SaveLayoutSlots();
-    InvalidateDragStaticScene();
-    if (hwnd_) InvalidateRect(hwnd_, nullptr, TRUE);
-    return true;
+    return AddZoneAt(clientPoint, span, accent,
+        std::wstring(snowdesktop::zone_rules::GlyphPreset(glyphPreset)));
 }
 
 bool DesktopApp::RemoveZone(std::size_t zoneIndex)

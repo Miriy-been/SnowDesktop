@@ -1631,7 +1631,6 @@
   "zone.delete": "Delete zone",
   "zone.compact": "Arrange icons in zone",
   "zone.accent": "Color",
-  "zone.accent.default": "Automatic",
   "zone.accent.peach": "Peach",
   "zone.accent.sky": "Sky",
   "zone.accent.amber": "Amber",
@@ -1648,6 +1647,5 @@
   "zone.glyph.tools": "Tools",
   "zone.glyph.important": "Important",
   "zone.glyph.none": "No icon",
-  "zone.opacity": "Opacity",
-  "zone.opacity.follow": "Match color"
+  "zone.opacity": "Opacity"
 }

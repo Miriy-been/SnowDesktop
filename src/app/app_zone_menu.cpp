@@ -173,15 +173,13 @@ struct ZoneCreatePreset
     const char* labelKey;
     int spanColumns;
     int spanRows;
-    int offsetColumns;
-    int offsetRows;
     int accent;
     int glyphPreset;
 };
 constexpr ZoneCreatePreset kZoneCreatePresets[] = {
-    { "zone.preset.apps", 4, 4, 0, 0, 1, 0 },
-    { "zone.preset.work", 3, 3, 4, 0, 2, 1 },
-    { "zone.preset.doing", 3, 3, 4, 3, 3, 2 },
+    { "zone.preset.apps", 4, 4, 1, 0 },
+    { "zone.preset.work", 3, 3, 2, 1 },
+    { "zone.preset.doing", 3, 3, 3, 2 },
 };
 }
 
@@ -214,14 +212,10 @@ bool DesktopApp::CreateZonePresetFromCommand(POINT screenPoint, UINT command)
     if (!page) return false;
     const ZoneCreatePreset& preset =
         kZoneCreatePresets[command - kContextZonePresetFirst];
-    GridCell cell;
-    cell.pageId = page->id;
-    cell.column = preset.offsetColumns;
-    cell.row = preset.offsetRows;
     GridSpan span;
     span.columns = preset.spanColumns;
     span.rows = preset.spanRows;
-    return AddZonePreset(cell, span, preset.accent, preset.glyphPreset);
+    return AddZonePreset(clientPoint, span, preset.accent, preset.glyphPreset);
 }
 
 void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
@@ -288,11 +282,13 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     }
     if (accentMenu)
     {
+        // 「自动」已移除；配色选项从暖桃开始，命令 41834 起依次对应
+        // accent 1..6（旧布局里的 accent 0 仍按旧自动规则解析，见
+        // ResolveZoneAccentIndex，不在本菜单重新提供入口）。
         const struct
         {
             const char* labelKey;
         } accents[] = {
-            { "zone.accent.default" },
             { "zone.accent.peach" },
             { "zone.accent.sky" },
             { "zone.accent.amber" },
@@ -300,14 +296,18 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
             { "zone.accent.lilac" },
             { "zone.accent.graphite" },
         };
-        const int current = snowdesktop::zone_rules::NormalizeAccent(zone.accent);
+        int current = snowdesktop::zone_rules::NormalizeAccent(zone.accent);
+        // 旧布局里的 accent 0（已移除的「自动」）按本页次序解析后显示当前
+        // 生效的那一项，避免整组都没勾；用户点一下即改为显式配色。
+        if (!snowdesktop::zone_rules::HasAccent(current))
+            current = static_cast<int>(ResolveZoneAccentIndex(zone));
         UINT command = kContextZoneAccentFirst;
         for (const auto& entry : accents)
         {
+            const int accentIndex = static_cast<int>(
+                command - kContextZoneAccentFirst) + snowdesktop::zone_rules::kAccentFirst;
             UINT flags = MF_STRING;
-            if (current ==
-                static_cast<int>(command - kContextZoneAccentFirst))
-                flags |= MF_CHECKED;
+            if (current == accentIndex) flags |= MF_CHECKED;
             AppendMenuW(accentMenu, flags, command, _LW(entry.labelKey));
             ++command;
         }
@@ -360,11 +360,6 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
         const int steps[] = { 5, 10, 20, 40, 65, 90 };
         const int current =
             snowdesktop::zone_rules::NormalizePanelOpacity(zone.panelOpacity);
-        AppendMenuW(opacityMenu,
-            current == snowdesktop::zone_rules::kPanelOpacityFollow
-                ? (MF_STRING | MF_CHECKED) : MF_STRING,
-            kContextZoneOpacityFollow, _LW("zone.opacity.follow"));
-        AppendMenuW(opacityMenu, MF_SEPARATOR, 0, nullptr);
         UINT command = kContextZoneOpacityFirst;
         for (const int step : steps)
         {
@@ -465,16 +460,12 @@ void DesktopApp::ShowZoneContextMenu(POINT screenPoint, std::size_t zoneIndex)
     case kContextZoneGlyphClear:
         SetZoneGlyph(zoneIndex, std::wstring());
         break;
-    case kContextZoneOpacityFollow:
-        SetZonePanelOpacity(zoneIndex,
-            snowdesktop::zone_rules::kPanelOpacityFollow);
-        break;
     default:
         if (command >= kContextZoneAccentFirst &&
             command <= kContextZoneAccentLast)
         {
-            SetZoneAccent(zoneIndex,
-                static_cast<int>(command - kContextZoneAccentFirst));
+            SetZoneAccent(zoneIndex, static_cast<int>(
+                command - kContextZoneAccentFirst) + snowdesktop::zone_rules::kAccentFirst);
         }
         else if (command >= kContextZoneGlyphFirst &&
             command <= kContextZoneGlyphLast)

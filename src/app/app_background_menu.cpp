@@ -2232,7 +2232,6 @@ void DesktopApp::ShowBackgroundContextMenu(POINT screenPoint)
                 snowdesktop::SettingsPage::Personalization));
             break;
         case kContextPageAdd: AddNewPage(); break;
-        case kContextZoneCreate: break;
         default: break;
         }
     }

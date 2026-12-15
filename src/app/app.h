@@ -2176,10 +2176,12 @@ private:
     RECT GetZoneTitleRect(const DesktopZone& zone) const;
     /** @brief 命中测试分区：返回分区索引与命中部位（1 标题/边框，2 右下手柄）。 */
     std::size_t HitTestZone(POINT point, int& part) const;
-    /** @brief 在指定页面单元格新建分区并选中。 */
-    bool AddZoneAt(GridCell cell, GridSpan span = {});
+    /** @brief 在指针点击处新建分区（左上角对齐客户区坐标，夹在页面工作区内）。 */
+    bool AddZoneAt(POINT clientPoint, GridSpan span = {},
+        int accent = snowdesktop::zone_rules::kAccentNewZoneDefault,
+        const std::wstring& glyph = {});
     /** @brief 新建分区并套用预设配色与标题图标。 */
-    bool AddZonePreset(GridCell cell, GridSpan span,
+    bool AddZonePreset(POINT clientPoint, GridSpan span,
         int accent, int glyphPreset);
     /** @brief 删除指定分区并保存布局。 */
     bool RemoveZone(size_t zoneIndex);
@@ -2191,7 +2193,7 @@ private:
     bool SetZoneAccent(std::size_t zoneIndex, int accent);
     /** @brief 设置标题图标；空字符串表示不显示。 */
     bool SetZoneGlyph(std::size_t zoneIndex, const std::wstring& glyph);
-    /** @brief 解析分区实际使用的配色下标（0 表示按页内次序自动分配）。 */
+    /** @brief 解析分区实际使用的配色下标（0 为旧版按页内次序自动分配，仅加载兼容）。 */
     std::size_t ResolveZoneAccentIndex(const DesktopZone& zone) const;
     /** @brief 设置分区标题样式并保存布局。 */
     bool SetZoneTitleStyle(size_t zoneIndex, int titleStyle);
@@ -2225,7 +2227,7 @@ private:
     /** @brief 测量文字行盒高度，用于让图标与文字对齐到同一条中心线。 */
     int MeasureZoneTextLineHeight(const std::wstring& sample,
         IDWriteTextFormat* format) const;
-    /** @brief 设置分区面板不透明度百分比；0 表示跟随配色。 */
+    /** @brief 设置分区面板不透明度百分比；0 为旧版跟随配色（仅加载兼容）。 */
     bool SetZonePanelOpacity(std::size_t zoneIndex, int percent);
     /** @brief 从画刷缓存取实色画刷（分区绘制用）。 */
     ID2D1SolidColorBrush* GetCachedBrush(
