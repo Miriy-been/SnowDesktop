@@ -38,6 +38,42 @@ int main()
             SearchDirection{0, -1},
         "left, down, and up resolve to distinct search directions");
 
+    // 桌面内部拖拽：中心吸附仍在原格时，越过起拖阈值要沿主方向前进一格。
+    const GridCell origin = Cell(L"page-a", 5, 3);
+    Check(SameCell(
+            ResolveDesktopDragCell(origin, origin, 0, 20, 20, 8),
+            Cell(L"page-a", 5, 4)),
+        "a small downward desktop drag advances one row instead of snapping back");
+    Check(SameCell(
+            ResolveDesktopDragCell(origin, origin, 0, -20, 20, 8),
+            Cell(L"page-a", 5, 2)),
+        "a small upward desktop drag advances one row up");
+    Check(SameCell(
+            ResolveDesktopDragCell(origin, origin, 20, 0, 20, 8),
+            Cell(L"page-a", 6, 3)),
+        "a small rightward desktop drag advances one column");
+    Check(SameCell(
+            ResolveDesktopDragCell(origin, origin, -20, 0, 20, 8),
+            Cell(L"page-a", 4, 3)),
+        "a small leftward desktop drag advances one column left");
+    Check(SameCell(
+            ResolveDesktopDragCell(origin, origin, 2, 3, 20, 8),
+            origin),
+        "a drag inside the 3px threshold still snaps back");
+    Check(SameCell(
+            ResolveDesktopDragCell(origin, origin, 0, 4, 20, 8),
+            Cell(L"page-a", 5, 4)),
+        "a downward drag just past the threshold advances one row");
+    Check(SameCell(
+            ResolveDesktopDragCell(Cell(L"page-a", 5, 4), origin, 0, 80, 20, 8),
+            Cell(L"page-a", 5, 4)) &&
+        !SameCell(Cell(L"page-a", 5, 4), origin),
+        "a drag already past the half-cell snap keeps the visible target");
+    Check(SameCell(
+            ResolveDesktopDragCell(Cell(L"page-a", 6, 3), origin, 0, 40, 20, 8),
+            Cell(L"page-a", 6, 3)),
+        "a target outside the origin cell is never relocated");
+
     BestCellEntry entry;
     const BestCellKey base{
         Cell(L"page-a", 3, 4), right, 17 };

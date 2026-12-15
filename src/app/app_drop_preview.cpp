@@ -507,6 +507,20 @@ DropPreviewList DesktopApp::BuildDropPreviewList(const DragSourceList& sourceLis
             }
             else if (!targetCell.pageId.empty())
             {
+                // 中心吸附需要拖过半格才换格；若拖拽已经开始（超过 3px
+                // 起拖阈值）但吸附结果仍是起拖格，至少沿主拖拽方向前进
+                // 一格，使小幅上下左右移动都不会落回原点。
+                if (const GridPage* snapPage =
+                        FindGridPage(gridPages_, targetCell.pageId))
+                {
+                    const POINT mouseDown = dragSession_.MouseDownPoint();
+                    targetCell = snowdesktop::desktop_drop_cache::
+                        ResolveDesktopDragCell(
+                            targetCell, singleEntry.originalCell,
+                            dropPoint.x - mouseDown.x,
+                            dropPoint.y - mouseDown.y,
+                            snapPage->columns, snapPage->rows);
+                }
                 // 命中格被其他图标占用时按原生语义分前后：拖拽图标中心位于
                 // 占用者读取方向中线（多行布局看垂直中线，单行布局看水平
                 // 中线）之后 → 插到占用者之后一格；之前 → 占用其格（占用者
@@ -560,7 +574,43 @@ DropPreviewList DesktopApp::BuildDropPreviewList(const DragSourceList& sourceLis
             }
         }
         else if (internalMove)
+        {
             targetCell = FindBestDropCell(sourceList, targetCell);
+            // 多选桌面内部拖拽与单图标共用同一方向锚点：选中组左上角的
+            // 目标格仍等于起拖格时，至少沿主拖拽方向前进一格。否则左上角
+            // 命中要向下拖满一整格、向上只跨行间距，产生方向不对称。
+            if (desktopToDesktopMove && !targetCell.pageId.empty())
+            {
+                const GridPage* snapPage =
+                    FindGridPage(gridPages_, targetCell.pageId);
+                int minColumn = INT_MAX;
+                int minRow = INT_MAX;
+                for (const auto& entry : sourceList.entries)
+                {
+                    if (entry.desktopIndex >= items_.size()) continue;
+                    const auto& item = items_[entry.desktopIndex];
+                    if (item.gridCell.pageId != targetCell.pageId) continue;
+                    minColumn = std::min(minColumn, item.gridCell.column);
+                    minRow = std::min(minRow, item.gridCell.row);
+                }
+                if (snapPage && minColumn != INT_MAX && minRow != INT_MAX)
+                {
+                    const POINT mouseDown = dragSession_.MouseDownPoint();
+                    const GridCell origin{
+                        targetCell.pageId, minColumn, minRow };
+                    const GridCell adjusted =
+                        snowdesktop::desktop_drop_cache::
+                            ResolveDesktopDragCell(
+                                targetCell, origin,
+                                dropPoint.x - mouseDown.x,
+                                dropPoint.y - mouseDown.y,
+                                snapPage->columns, snapPage->rows);
+                    if (!snowdesktop::desktop_drop_cache::
+                            SameCell(adjusted, targetCell))
+                        targetCell = FindBestDropCell(sourceList, adjusted);
+                }
+            }
+        }
         preview.anchorCell = targetCell;
         preview.fileBacked = !internalMove;
         preview.landings = BuildDesktopLandings(sourceList, targetCell, internalMove);
